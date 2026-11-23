@@ -67,6 +67,14 @@ function textFromMessage(message: { parts?: unknown[]; content?: unknown }): str
   if (Array.isArray(message.parts)) {
     const chunks = message.parts.map(textFromMessagePart).filter((chunk): chunk is string => Boolean(chunk));
     if (chunks.length > 0) return chunks.join("");
+    // Reasoning models often finish with only a reasoning part. Show that
+    // text instead of an empty bubble when no answer part arrived.
+    const reasoning = message.parts.map((part) => {
+      if (!part || typeof part !== "object") return null;
+      const record = part as Record<string, unknown>;
+      return record.type === "reasoning" && typeof record.text === "string" ? record.text : null;
+    }).filter((chunk): chunk is string => Boolean(chunk));
+    if (reasoning.length > 0) return reasoning.join("");
   }
   if (typeof message.content === "string") return message.content;
   return "";
