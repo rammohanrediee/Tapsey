@@ -11,9 +11,10 @@ import { TalChatComposer } from "@/components/tal-chat-composer";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ChatSidebar as ChatcnSidebar, ChatSidebarAccount, type ChatThread } from "@/components/ui/chat-sidebar";
 import { ArrowRight, LogOut, PanelLeft, X } from "lucide-react";
-import { BriefcaseBusiness, ClipboardList } from "lucide-react";
+import { BriefcaseBusiness, ClipboardList, Brain } from "lucide-react";
 import JobsView from "./jobs-view";
 import ApplicationsView from "./applications-view";
+import MemoryView from "./memory-view";
 import JobSearchCards, { extractJobSearchFromMessageParts } from "@/components/job-search-cards";
 import { apiFetch, apiFetchWithTimeout, BOOTSTRAP_REQUEST_TIMEOUT_MS, delay, isTransientHttpStatus } from "@/lib/api";
 import styles from "./chat-workspace.module.css";
@@ -113,7 +114,7 @@ function isMobileScreen() {
 function ChatSidebar({ items, selected, section, onCreate, onSelect, onRemove, loading, error, onRetry, user, onLogout }: {
   items: Conversation[];
   selected: string | null;
-  section: "chat" | "jobs" | "applications";
+  section: "chat" | "jobs" | "applications" | "memory";
   onCreate: () => Promise<void>;
   onSelect: (id: string) => void;
   onRemove: (id: string) => Promise<void>;
@@ -167,9 +168,9 @@ function ChatSidebar({ items, selected, section, onCreate, onSelect, onRemove, l
           error={error}
           onRetry={onRetry}
           resizable={!mobile}
-          brand={<Link href="/" className={styles.brand} title="TAL home"><span className={styles.brandTile}>T</span><span>TAL</span></Link>}
-          header={<><Link href="/jobs" aria-current={section === "jobs" ? "page" : undefined} className={styles.jobsNav}><BriefcaseBusiness aria-hidden="true" size={17} /> Jobs</Link><Link href="/applications" aria-current={section === "applications" ? "page" : undefined} className={styles.jobsNav}><ClipboardList aria-hidden="true" size={17} /> Applications</Link></>}
-          railHeader={<><Link href="/jobs" aria-current={section === "jobs" ? "page" : undefined} className={styles.jobsRail} aria-label="Jobs" title="Jobs"><BriefcaseBusiness aria-hidden="true" size={19} /></Link><Link href="/applications" aria-current={section === "applications" ? "page" : undefined} className={styles.jobsRail} aria-label="Applications" title="Applications"><ClipboardList aria-hidden="true" size={19} /></Link></>}
+          brand={<Link href="/" className={styles.brand} title="Tapsey home"><span className={styles.brandTile}>T</span><span>Tapsey</span></Link>}
+          header={<><Link href="/jobs" aria-current={section === "jobs" ? "page" : undefined} className={styles.jobsNav}><BriefcaseBusiness aria-hidden="true" size={17} /> Jobs</Link><Link href="/evaluations" className={styles.jobsNav}><ClipboardList aria-hidden="true" size={17} /> Evaluate job</Link><Link href="/applications" aria-current={section === "applications" ? "page" : undefined} className={styles.jobsNav}><ClipboardList aria-hidden="true" size={17} /> Applications</Link><Link href="/memory" aria-current={section === "memory" ? "page" : undefined} className={styles.jobsNav}><Brain aria-hidden="true" size={17} /> Memory</Link></>}
+          railHeader={<><Link href="/jobs" aria-current={section === "jobs" ? "page" : undefined} className={styles.jobsRail} aria-label="Jobs" title="Jobs"><BriefcaseBusiness aria-hidden="true" size={19} /></Link><Link href="/applications" aria-current={section === "applications" ? "page" : undefined} className={styles.jobsRail} aria-label="Applications" title="Applications"><ClipboardList aria-hidden="true" size={19} /></Link><Link href="/memory" aria-current={section === "memory" ? "page" : undefined} className={styles.jobsRail} aria-label="Memory" title="Memory"><Brain aria-hidden="true" size={19} /></Link></>}
           footer={<ChatSidebarAccount name={name} detail={user.email} aria-expanded={accountOpen} aria-haspopup="dialog" onClick={() => setAccountOpen((open) => !open)} />}
           railFooter={<ChatSidebarAccount name={name} detail={user.email} compact aria-expanded={accountOpen} aria-haspopup="dialog" onClick={() => setAccountOpen((open) => !open)} />}
           className={styles.chatcnSidebar}
@@ -256,7 +257,7 @@ function ConnectedConversationView({
   }, [connected, id, sendMessage, status]);
 
   async function send(text: string, file: File | null) {
-    if (!connected || status !== "ready") throw new Error("TAL is still connecting. Try again shortly.");
+    if (!connected || status !== "ready") throw new Error("Tapsey is still connecting. Try again shortly.");
     if (file) {
       const body = new FormData();
       body.append("file", file);
@@ -276,7 +277,7 @@ function ConnectedConversationView({
   return (
     <div className={styles.conversation}>
       <div className={styles.conversationHeader}>
-        <div><p className={styles.eyebrow}>TAL / Conversation</p><h1>Ask with context.</h1></div>
+        <div><h1>Ask with context.</h1></div>
         <span className={styles.connectionStatus} data-connected={connected}>{connected ? "Connected" : "Connecting"}</span>
       </div>
       <MessageScrollerProvider autoScroll>
@@ -285,7 +286,6 @@ function ConnectedConversationView({
         <MessageScrollerContent className={styles.thread}>
         {messages.length === 0 && (
           <div className={styles.emptyState}>
-            <p className={styles.eyebrow}>A place to start</p>
             <h2>What would you like to work through?</h2>
             <p>Ask about your job search. Attach a résumé when you want an answer grounded in your experience.</p>
             <p className={styles.trustLine}>Fit scores reflect résumé evidence, not hiring odds.</p>
@@ -323,7 +323,7 @@ function ConnectedConversationView({
               <MessageContent>
                 <Bubble align={message.role === "user" ? "end" : "start"} variant={message.role === "user" ? "muted" : "ghost"} className={message.role === "user" ? styles.userMessage : styles.assistantMessage}>
                   <BubbleContent className={styles.bubbleContent}>
-                    <p className={styles.messageAuthor}>{message.role === "user" ? "You" : "TAL"}</p>
+                    <p className={styles.messageAuthor}>{message.role === "user" ? "You" : "Tapsey"}</p>
                     {bodyText ? (
                       <p className={styles.messageText}>{bodyText}</p>
                     ) : message.parts.map((part, partIndex) => {
@@ -342,7 +342,7 @@ function ConnectedConversationView({
         })}
         {(status === "submitted" || status === "streaming") && (
           <p className={styles.replyStatus} role="status">
-            {status === "streaming" ? "TAL is typing…" : "TAL is preparing a reply…"}
+            {status === "streaming" ? "Tapsey is typing…" : "Tapsey is preparing a reply…"}
           </p>
         )}
         </MessageScrollerContent>
@@ -352,9 +352,10 @@ function ConnectedConversationView({
       </MessageScrollerProvider>
       {(status === "error" || chatError) && (
         <p role="alert" className={styles.error}>
-          TAL could not reply. {chatError instanceof Error ? chatError.message : "Try sending your message again."}
+          Tapsey could not reply. {chatError instanceof Error ? chatError.message : "Try sending your message again."}
         </p>
       )}
+      <MemoryView conversationId={id} />
       <TalComposer
         id="chat-message"
         onSend={send}
@@ -382,7 +383,6 @@ function ConversationView({
 
   useEffect(() => {
     let active = true;
-    setFailureDetail("");
     conversations(`/${id}/connection-token`, { method: "POST" })
       .then((result: { token: string }) => {
         if (active) {
@@ -401,7 +401,7 @@ function ConversationView({
           if (failure.message === "csrf") {
             setFailureDetail("Your session needs a refresh. Sign out and back in, then retry.");
           } else if (failure.message === "unavailable") {
-            setFailureDetail("TAL is still starting up. Wait a moment and retry.");
+            setFailureDetail("Tapsey is still starting up. Wait a moment and retry.");
           } else {
             setFailureDetail(failure.message);
           }
@@ -412,7 +412,7 @@ function ConversationView({
   }, [id, attempt, onSessionLost]);
 
   if (token) return (
-    <Suspense fallback={<div className={styles.startView}><div className={styles.noConversation}><p className={styles.eyebrow}>Your conversation</p><h1>Loading your chat…</h1></div></div>}>
+    <Suspense fallback={<div className={styles.startView}><div className={styles.noConversation}><h1>Loading your chat…</h1></div></div>}>
       <ConnectedConversationView
         id={id}
         fallbackHost={host}
@@ -430,8 +430,7 @@ function ConversationView({
   return (
     <div className={styles.startView}>
       <div className={styles.noConversation}>
-        <p className={styles.eyebrow}>Your conversation</p>
-        <h1>{failed ? "TAL could not connect." : "Connecting to TAL…"}</h1>
+        <h1>{failed ? "Tapsey could not connect." : "Connecting to Tapsey…"}</h1>
         <p>{failed
           ? (failureDetail || "Your message is saved. Retry when the connection is available.")
           : "Your message will send when the connection is ready."}</p>
@@ -463,7 +462,7 @@ function StartConversationView({ user, onStart }: { user: CurrentUser; onStart: 
     <div className={styles.startView}>
       <div className={styles.noConversation}>
         <h1>{heroTitle}</h1>
-        <p>Ask TAL about your job search, or attach a résumé for an answer grounded in your experience.</p>
+        <p>Ask Tapsey about your job search, or attach a résumé for an answer grounded in your experience.</p>
         <p className={styles.trustLine}>Fit scores reflect résumé evidence, not hiring odds.</p>
       </div>
       <ul className={styles.suggestedPrompts} aria-label="Suggested job-search prompts">
@@ -483,7 +482,7 @@ function StartConversationView({ user, onStart }: { user: CurrentUser; onStart: 
   );
 }
 
-export default function ChatWorkspace({ host, section = "chat" }: { host: string; section?: "chat" | "jobs" | "applications" }) {
+export default function ChatWorkspace({ host, section = "chat" }: { host: string; section?: "chat" | "jobs" | "applications" | "memory" }) {
   const [user, setUser] = useState<CurrentUser | null>(null);
   const [authState, setAuthState] = useState<"checking" | "signed-out" | "unavailable" | "signed-in">("checking");
   const [authHint, setAuthHint] = useState("");
@@ -524,7 +523,7 @@ export default function ChatWorkspace({ host, section = "chat" }: { host: string
       for (let attempt = 0; attempt < BOOTSTRAP_MAX_ATTEMPTS; attempt++) {
         if (controller.signal.aborted) return;
         if (attempt > 0) {
-          setAuthHint("TAL is still starting up. This can take a moment after idle time.");
+          setAuthHint("Tapsey is still starting up. This can take a moment after idle time.");
           await delay(600 * attempt, controller.signal);
         }
 
@@ -657,10 +656,9 @@ export default function ChatWorkspace({ host, section = "chat" }: { host: string
   if (authState !== "signed-in" || !user) {
     return (
       <main className={styles.authGate}>
-        <Link href="/" className={styles.authBrand}><span className={styles.brandTile}>T</span>TAL</Link>
-        <div className={styles.authDialog} role="dialog" aria-label="Sign in to TAL">
-          <p className={styles.eyebrow}>TAL / {section === "jobs" ? "Jobs" : section === "applications" ? "Applications" : "Chat"}</p>
-          <h1>{authState === "checking" ? "Checking your account…" : authState === "unavailable" ? "We couldn’t reach TAL." : "Please sign in."}</h1>
+        <Link href="/" className={styles.authBrand}><span className={styles.brandTile}>T</span>Tapsey</Link>
+        <div className={styles.authDialog} role="dialog" aria-label="Sign in to Tapsey">
+          <h1>{authState === "checking" ? "Checking your account…" : authState === "unavailable" ? "We couldn’t reach Tapsey." : "Please sign in."}</h1>
           <p>{authState === "checking"
             ? (authHint || "Your workspace will appear in a moment.")
             : authState === "unavailable"
@@ -669,6 +667,8 @@ export default function ChatWorkspace({ host, section = "chat" }: { host: string
                 ? "Sign in to watch company boards and see open jobs."
                 : section === "applications"
                   ? "Sign in to manage your applications."
+                  : section === "memory"
+                    ? "Sign in to review your career memory."
                   : "Sign in to see your conversations and start a new chat."}</p>
           {authState === "signed-out" && <Link href="/login" className={styles.signInButton}>Sign in <ArrowRight aria-hidden="true" size={18} /></Link>}
           {authState === "unavailable" && <button type="button" className={styles.signInButton} onClick={() => { setAuthHint(""); setAuthState("checking"); setAuthAttempt((attempt) => attempt + 1); }}>Retry <ArrowRight aria-hidden="true" size={18} /></button>}
@@ -683,11 +683,11 @@ export default function ChatWorkspace({ host, section = "chat" }: { host: string
       <ChatSidebar items={items} selected={activeConversation} section={section} onCreate={create} onSelect={(id) => { if (section !== "chat") window.location.assign(`/chat?conversation=${id}`); else setSelected(id); }} onRemove={remove} loading={loading} error={sidebarError} onRetry={() => { void loadConversations(); }} user={user} onLogout={logout} />
       <main className={styles.main}>
         <div className={styles.topBar}>
-          <span>{section === "jobs" ? "Jobs" : section === "applications" ? "Applications" : "Chat"}</span>
+          <span>{section === "jobs" ? "Jobs" : section === "applications" ? "Applications" : section === "memory" ? "Memory" : "Chat"}</span>
           {section !== "chat" && <Link href="/chat" className={styles.topBarLink}>Chat</Link>}
         </div>
         {error && <p role="alert" className={styles.error}>{error}</p>}
-        {section === "jobs" ? <JobsView /> : section === "applications" ? <ApplicationsView /> : activeConversation ? (
+        {section === "jobs" ? <JobsView /> : section === "applications" ? <ApplicationsView /> : section === "memory" ? <MemoryView /> : activeConversation ? (
           <ConversationView
             key={activeConversation}
             id={activeConversation}

@@ -36,10 +36,9 @@ export default function LoginPage() {
 
   return (
     <main className="flex min-h-dvh items-center justify-center bg-tal-canvas px-5 py-16 text-tal-ink">
-      <Link href="/" className="absolute left-6 top-6 flex items-center gap-2 text-xl font-black"><span className="grid size-8 place-items-center rounded-[9px] bg-tal-yellow text-base">T</span>TAL</Link>
+      <Link href="/" className="absolute left-6 top-6 flex items-center gap-2 text-xl font-black"><span className="grid size-8 place-items-center rounded-[9px] bg-tal-yellow text-base">T</span>Tapsey</Link>
       <section className="w-full max-w-md rounded-[18px] border border-tal-border bg-tal-surface p-7 shadow-lg shadow-black/5 sm:p-10">
-        <p className="text-xs font-bold text-tal-secondary">TAL / Account</p>
-        <h1 className="mt-2 text-4xl font-black tracking-tight">Welcome back.</h1>
+        <h1 className="text-4xl font-black tracking-tight">Welcome back.</h1>
         <p className="mt-3 text-sm leading-6 text-tal-secondary">Sign in to see your chats and continue the conversation.</p>
         <a href="/backend/api/v1/auth/google/login" className="mt-8 flex min-h-11 w-full items-center justify-center rounded-[10px] border border-tal-border px-4 text-sm font-bold hover:bg-tal-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tal-ink">Continue with Google</a>
         <div className="my-6 flex items-center gap-3 text-xs text-tal-muted"><span className="h-px flex-1 bg-tal-border" />or use email<span className="h-px flex-1 bg-tal-border" /></div>

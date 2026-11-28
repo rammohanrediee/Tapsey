@@ -61,19 +61,18 @@ export default function ChatLanding() {
   return (
     <main className="flex min-h-dvh flex-col bg-tal-canvas text-tal-ink">
       <header className="flex min-h-16 items-center justify-between border-b border-tal-border bg-white px-4 sm:px-6">
-        <Link href="/" className="flex items-center gap-3 text-xl font-bold"><span className="grid size-9 place-items-center rounded-xl bg-tal-yellow text-base">T</span>TAL</Link>
+        <Link href="/" className="flex items-center gap-3 text-xl font-bold"><span className="grid size-9 place-items-center rounded-xl bg-tal-yellow text-base">T</span>Tapsey</Link>
         <nav className="flex items-center gap-4 text-sm font-semibold">
           <Link href={signedIn ? "/chat" : "/login"} className="rounded-xl bg-tal-ink px-4 py-3 text-white">{signedIn ? "Your chats" : "Sign in"}</Link>
         </nav>
       </header>
       <section className="mx-auto flex w-full max-w-4xl flex-1 flex-col justify-center px-4 py-12 sm:px-6">
-        <p className="text-sm font-semibold text-tal-secondary">Your career, in conversation.</p>
-        <h1 className="mt-4 max-w-2xl text-4xl font-black tracking-tight sm:text-6xl">What do you want to work on?</h1>
-        <p className="mt-5 max-w-2xl text-base leading-7 text-tal-secondary sm:text-lg">Ask TAL about your job search. Attach a PDF or DOCX résumé when you want answers grounded in your experience.</p>
+        <h1 className="max-w-2xl text-4xl font-black tracking-tight sm:text-6xl">What do you want to work on?</h1>
+        <p className="mt-5 max-w-2xl text-base leading-7 text-tal-secondary sm:text-lg">Ask Tapsey about your job search. Attach a PDF or DOCX résumé when you want answers grounded in your experience.</p>
         <form onSubmit={send} className="mt-10 rounded-2xl bg-tal-ink p-3 text-white shadow-lg">
-          <label htmlFor="home-prompt" className="sr-only">Message TAL</label>
+          <label htmlFor="home-prompt" className="sr-only">Message Tapsey</label>
           <textarea id="home-prompt" value={prompt} onChange={(event) => setPrompt(event.target.value)}
-            maxLength={4000} rows={3} placeholder="Ask TAL about a role, your résumé, or your next move..."
+            maxLength={4000} rows={3} placeholder="Ask Tapsey about a role, your résumé, or your next move..."
             className="w-full resize-none rounded-xl bg-white/[.07] px-4 py-3 text-base outline-none placeholder:text-white/45 focus:ring-2 focus:ring-tal-yellow" />
           <input ref={picker} type="file" accept=".pdf,.docx" className="sr-only" aria-label="Attach a PDF or DOCX résumé"
             onChange={(event) => {
@@ -93,7 +92,7 @@ export default function ChatLanding() {
           </div>
         </form>
         {error && <p role="alert" className="mt-3 text-sm text-tal-red">{error}</p>}
-        <p className="mt-4 text-sm text-tal-muted">Your file is stored privately. TAL sends up to 12,000 characters of its text to Cloudflare Workers AI for this chat.</p>
+        <p className="mt-4 text-sm text-tal-muted">Your file is stored privately. Tapsey sends up to 12,000 characters of its text to Cloudflare Workers AI for this chat.</p>
       </section>
     </main>
   );
