@@ -5,7 +5,7 @@ from uuid import UUID
 
 import jwt
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tal.core.config import get_settings, settings
@@ -15,6 +15,7 @@ from tal.features.auth.dependencies import get_current_user
 from tal.features.auth.entities import User
 from tal.features.conversations.entities import Conversation
 from tal.features.conversations.schemas import ChatConnectionToken, ConversationRead
+from tal.features.memory.entities import CareerMemory
 from tal.features.resumes.entities import ResumeEvidence, ResumeTextBlock
 from tal.features.resumes.evidence_client_factory import create_configured_evidence_extractor
 from tal.features.resumes.models import EvidenceStatus
@@ -200,6 +201,11 @@ async def delete_conversation(
 ) -> None:
     conversation = await owned_conversation(conversation_id, current_user.id, session)
     if conversation.deleted_at is None:
+        await session.execute(update(CareerMemory).where(
+            CareerMemory.user_id == current_user.id,
+            CareerMemory.source_conversation_id == conversation_id,
+            CareerMemory.status == "pending",
+        ).values(status="dismissed", text=""))
         if conversation.resume_id is not None:
             await delete_resume(conversation.resume_id, current_user.id, session, storage)
             conversation.resume_id = None

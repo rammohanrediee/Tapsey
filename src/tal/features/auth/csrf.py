@@ -17,6 +17,7 @@ CSRF_EXEMPT_PREFIXES: Final = (
     "/api/v1/jobs/internal/scan",
     "/api/v1/jobs/internal/chat-search",
     "/api/v1/jobs/internal/profile-summary",
+    "/api/v1/memories/internal/",
 )
 
 
