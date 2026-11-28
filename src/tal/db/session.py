@@ -7,7 +7,7 @@ from tal.core.config import settings
 
 
 def async_engine_options(database_url: str) -> tuple[str, dict[str, object]]:
-    """Adapt Neon's standard Postgres URL to TAL's asyncpg driver."""
+    """Adapt Neon's standard Postgres URL to Tapsey's asyncpg driver."""
     url = make_url(database_url)
     if url.get_backend_name() != "postgresql":
         return database_url, {}

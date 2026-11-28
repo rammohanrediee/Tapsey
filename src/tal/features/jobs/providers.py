@@ -96,7 +96,7 @@ def feed_url(source: BoardSource) -> str:
 def _fetch_json(url: str) -> object:
     opener = build_opener(NoRedirect())
     request = Request(
-        url, headers={"Accept": "application/json", "User-Agent": "TAL-Job-Scanner/1.0"}
+        url, headers={"Accept": "application/json", "User-Agent": "Tapsey-Job-Scanner/1.0"}
     )
     try:
         with opener.open(request, timeout=12) as response:

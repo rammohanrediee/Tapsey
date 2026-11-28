@@ -1,7 +1,10 @@
-# TAL
+# Tapsey
 
-TAL is a job-search workspace designed to bring application tracking, résumé evidence,
+Tapsey is a job-search workspace designed to bring application tracking, résumé evidence,
 job discovery, and career assistance into one system.
+
+**Brand:** Tapsey is the product name. Existing `tal` package names, environment
+variables, routes, cookies, and database identifiers remain stable for compatibility.
 
 The project is being developed as a modular monolith. A FastAPI service owns the API
 and business logic, PostgreSQL stores application data, and a Next.js interface provides
@@ -32,6 +35,7 @@ workloads.
 - Current-user and logout endpoints
 - External identity storage with duplicate-account protection
 - Application creation, listing, retrieval, and status updates
+- Owner-scoped Tapsey CV snapshots, job report cards, requested CV optimizations, and approved PDF exports
 - PostgreSQL schema management through Alembic
 - Domain-level error responses
 - Automated API, service, security, and model tests
@@ -92,6 +96,37 @@ All API routes use the `/api/v1` prefix.
 | `GET` | `/applications/` | List applications |
 | `GET` | `/applications/{application_id}` | Retrieve an application |
 | `PATCH` | `/applications/{application_id}/status` | Update application status |
+| `GET` | `/resumes/` | List the current user's résumés |
+| `PATCH` | `/resumes/evidence/{evidence_id}/review` | Confirm or reject a source-backed claim |
+| `POST` | `/evaluations/` | Save a job and queue its evaluation (`Idempotency-Key` required) |
+| `GET` | `/evaluations/` | List saved job evaluations |
+| `GET` | `/evaluations/{id}` | Read status, report card, and CV draft |
+| `POST` | `/evaluations/{id}/retry` | Retry after evidence review or a failed run |
+| `GET` | `/tal-cvs/` | Read saved, reusable Tapsey CV snapshots |
+| `POST` | `/evaluations/{id}/optimize` | Use the saved Tapsey CV and report to draft job-specific changes |
+| `POST` | `/evaluations/{id}/approve` | Approve an optimized draft and create its private PDF |
+| `GET` | `/evaluations/{id}/cv.pdf` | Download an approved PDF |
+| `GET` | `/memories?status=pending` | Review suggested career facts |
+| `GET` | `/memories` | List approved career facts |
+| `POST` | `/memories/{id}/approve` | Approve or edit a suggested fact |
+| `PATCH` | `/memories/{id}` | Edit an approved fact |
+| `DELETE` | `/memories/{id}` | Dismiss a suggestion or delete a fact |
+
+Tapsey proposes short career facts from new chat messages. A suggestion does not carry
+into future chats until the user approves it. Users can review, edit, and delete facts
+at `/memory`. Approved facts provide chat context only; job scores and Tapsey CVs continue
+to use reviewed résumé evidence. Existing chats are not mined for memory.
+
+The job workflow is at `/evaluations`. Configure an evidence provider so résumé upload
+produces claims to review, run Redis and a Celery worker with
+`uv run celery -A tal.worker.celery_app:celery_app worker --loglevel=info`, and apply
+`uv run alembic upgrade head`. The first report policy scores coverage of recognized
+job skills against reviewed source evidence. Other requirements and eligibility remain
+explicitly unknown. URL fetching accepts public HTTPS pages without redirects; a pasted
+description is used when a URL cannot be read. Generated PDFs contain reviewed source
+excerpts followed by the complete source résumé text; they preserve the original document
+and do not add claims. Upload and evidence review save job-independent Tapsey CV versions.
+Each job has its own report card; optimization runs only after the user requests it.
 
 Interactive OpenAPI documentation is available at `/docs` while the backend is
 running.
@@ -256,7 +291,7 @@ Structured evidence extraction is optional. To run it through Workers AI, set
 passes `EVIDENCE_PROVIDER=cloudflare` and the GLM model to its Python container.
 The chat response model uses the Worker's `AI` binding independently. If the
 optional evidence provider is not configured, uploaded source blocks remain
-available to TAL and the chat context contains their extracted text.
+available to Tapsey and the chat context contains their extracted text.
 
 ## Quality checks
 
@@ -291,7 +326,7 @@ npm run build
 
 ## Product boundary
 
-TAL does not automatically submit job applications. The planned workflow provides
+Tapsey does not automatically submit job applications. The planned workflow provides
 application links, preparation assistance, tracking, and explicit user-controlled
 actions. Résumé tailoring is intended to remain evidence-grounded and must not invent
 experience or qualifications.

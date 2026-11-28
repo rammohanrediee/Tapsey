@@ -1,4 +1,4 @@
-"""Verify a local PostgreSQL login and save TAL's connection URL privately."""
+"""Verify a local PostgreSQL login and save Tapsey's connection URL privately."""
 
 import os
 import tempfile
@@ -11,7 +11,7 @@ from sqlalchemy.engine import URL
 
 def main() -> int:
     username = input("Local PostgreSQL username [postgres]: ").strip() or "postgres"
-    database = input("TAL database name [tal]: ").strip() or "tal"
+    database = input("Tapsey database name [tal]: ").strip() or "tal"
     password = getpass("Local PostgreSQL password (hidden): ")
     if not password:
         print("No password entered; .env was not changed.")

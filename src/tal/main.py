@@ -56,4 +56,4 @@ app = create_app()
 
 @app.get("/")
 def root() -> dict[str, str]:
-    return {"message": "Welcome to tal "}
+    return {"message": "Welcome to Tapsey"}
