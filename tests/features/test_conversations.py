@@ -21,6 +21,7 @@ from tal.features.resumes.entities import Resume, ResumeEvidence, ResumeTextBloc
 from tal.features.resumes.models import EvidenceType, ResumeStatus
 from tal.features.resumes.schemas import EvidenceSourceBlock, ExtractedEvidenceCandidate
 from tal.features.resumes.storage import get_resume_storage
+from tal.features.resumes.tal_cv import TalCV
 from tal.main import app
 
 
@@ -112,6 +113,9 @@ async def test_conversation_is_owned_and_token_is_scoped(
                 assert resume is not None and resume.status == ResumeStatus.READY
                 assert len((await session.execute(select(ResumeTextBlock))).scalars().all()) == 1
                 assert len((await session.execute(select(ResumeEvidence))).scalars().all()) == 0
+                cvs = (await session.execute(select(TalCV))).scalars().all()
+                assert len(cvs) == 1
+                assert cvs[0].content["source_blocks"][0]["text"].startswith("Built a Python")
 
             class FakeEvidenceExtractor:
                 async def extract(

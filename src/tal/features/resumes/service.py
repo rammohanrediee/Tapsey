@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tal.core.config import get_settings
+from tal.features.evaluations.entities import JobEvaluation
 from tal.features.resumes.entities import Resume
 from tal.features.resumes.errors import (
     EmptyResumeError,
@@ -165,6 +166,16 @@ async def  delete_resume(
     if resume is None:
         raise ResumeNotFoundError()
 
+    derivative_keys = await session.scalars(
+        select(JobEvaluation.pdf_storage_key).where(
+            JobEvaluation.user_id == user_id,
+            JobEvaluation.resume_id == resume_id,
+            JobEvaluation.pdf_storage_key.is_not(None),
+        )
+    )
+    for key in derivative_keys:
+        if key:
+            await storage.delete(storage_key=key)
     await storage.delete(storage_key=resume.storage_key)
     await session.delete(resume)
     await session.commit()

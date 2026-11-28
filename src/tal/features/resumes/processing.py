@@ -19,6 +19,7 @@ from tal.features.resumes.extraction import (
 )
 from tal.features.resumes.models import ResumeStatus
 from tal.features.resumes.storage import StorageBackend
+from tal.features.resumes.tal_cv import save_tal_cv
 
 PDF_CONTENT_TYPE = "application/pdf"
 
@@ -99,6 +100,7 @@ async def process_resume(
         session=session,
     )
     resume.status=ResumeStatus.READY
+    await save_tal_cv(session, resume.user_id, resume.id)
     await session.commit()
     if evidence_extractor is not None:
         await extract_resume_evidence(
