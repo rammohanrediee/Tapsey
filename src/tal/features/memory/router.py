@@ -167,26 +167,6 @@ async def delete_memory(
     await session.commit()
 
 
-@router.get("/internal/context", response_model=list[MemoryRead], include_in_schema=False)
-async def internal_context(
-    user_id: Annotated[UUID, Depends(internal_user_id)],
-    session: Annotated[AsyncSession, Depends(get_db_session)],
-) -> list[CareerMemory]:
-    return list(
-        (
-            await session.scalars(
-                select(CareerMemory)
-                .where(
-                    CareerMemory.user_id == user_id,
-                    CareerMemory.status == "approved",
-                )
-                .order_by(CareerMemory.created_at, CareerMemory.id)
-                .limit(MAX_APPROVED)
-            )
-        ).all()
-    )
-
-
 @router.post(
     "/internal/suggestions",
     status_code=status.HTTP_204_NO_CONTENT,

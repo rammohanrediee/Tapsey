@@ -45,6 +45,11 @@ async def test_memory_requires_review_and_is_user_scoped() -> None:
         "X-Tal-User-Id": str(owner.id),
     }
     suggest = "/api/v1/memories/internal/suggestions"
+    context_url = f"/api/v1/conversations/{conversation.id}/internal/context"
+
+    def context(client: TestClient) -> dict:
+        return client.get(context_url, headers=headers).json()
+
     try:
         with TestClient(app) as client:
             payload = {
@@ -58,7 +63,7 @@ async def test_memory_requires_review_and_is_user_scoped() -> None:
             assert len(pending) == 1
             memory_id = pending[0]["id"]
             assert client.get("/api/v1/memories").json() == []
-            assert client.get("/api/v1/memories/internal/context", headers=headers).json() == []
+            assert context(client)["memories"] == []
 
             active_user = stranger
             assert client.get("/api/v1/memories?status=pending").json() == []
@@ -68,8 +73,8 @@ async def test_memory_requires_review_and_is_user_scoped() -> None:
             approved = client.post(f"/api/v1/memories/{memory_id}/approve", json={})
             assert approved.status_code == 200
             assert approved.json()["status"] == "approved"
-            context = client.get("/api/v1/memories/internal/context", headers=headers).json()
-            assert [item["text"] for item in context] == ["I prefer remote backend roles"]
+            texts = [item["text"] for item in context(client)["memories"]]
+            assert texts == ["I prefer remote backend roles"]
             payload["proposals"] = [
                 {
                     "text": "I now prefer hybrid backend roles",
@@ -79,7 +84,7 @@ async def test_memory_requires_review_and_is_user_scoped() -> None:
             ]
             assert client.post(suggest, json=payload, headers=headers).status_code == 204
             replacement_id = client.get("/api/v1/memories?status=pending").json()[0]["id"]
-            assert len(client.get("/api/v1/memories/internal/context", headers=headers).json()) == 1
+            assert len(context(client)["memories"]) == 1
             replaced = client.post(f"/api/v1/memories/{replacement_id}/approve", json={})
             assert replaced.status_code == 200
             assert client.delete(f"/api/v1/memories/{memory_id}").status_code == 404
@@ -107,7 +112,7 @@ async def test_memory_requires_review_and_is_user_scoped() -> None:
             assert edited.status_code == 200
             assert edited.json()["text"] == "I prefer hybrid platform roles"
             assert client.delete(f"/api/v1/memories/{memory_id}").status_code == 204
-            assert client.get("/api/v1/memories/internal/context", headers=headers).json() == []
+            assert context(client)["memories"] == []
 
             payload["proposals"] = [{"text": "My target is a platform role", "category": "goal"}]
             assert client.post(suggest, json=payload, headers=headers).status_code == 204

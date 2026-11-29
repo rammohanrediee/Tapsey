@@ -16,7 +16,8 @@ from tal.features.auth.entities import User
 from tal.features.conversations.entities import Conversation
 from tal.features.conversations.schemas import ChatConnectionToken, ConversationRead
 from tal.features.memory.entities import CareerMemory
-from tal.features.resumes.entities import ResumeEvidence, ResumeTextBlock
+from tal.features.memory.router import MAX_APPROVED, internal_user_id
+from tal.features.resumes.entities import Resume, ResumeEvidence, ResumeTextBlock
 from tal.features.resumes.evidence_client_factory import create_configured_evidence_extractor
 from tal.features.resumes.models import EvidenceStatus
 from tal.features.resumes.processing import process_resume
@@ -104,6 +105,45 @@ async def list_conversations(
     return list(result.scalars().all())
 
 
+@router.get("/{conversation_id}/internal/context", include_in_schema=False)
+async def internal_chat_context(
+    conversation_id: UUID,
+    user_id: Annotated[UUID, Depends(internal_user_id)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> dict[str, object]:
+    user = await session.get(User, user_id)
+    conversation = await session.scalar(
+        select(Conversation).where(
+            Conversation.id == conversation_id,
+            Conversation.user_id == user_id,
+            Conversation.deleted_at.is_(None),
+        )
+    )
+    if user is None or not user.is_active or conversation is None:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    resume_context = None
+    if conversation.resume_id is not None:
+        resume = await session.scalar(
+            select(Resume).where(Resume.id == conversation.resume_id, Resume.user_id == user_id)
+        )
+        if resume is not None:
+            text, _ = await resume_chat_context(resume.id, session)
+            resume_context = {"filename": resume.original_filename, "text": text}
+    memories = await session.scalars(
+        select(CareerMemory)
+        .where(CareerMemory.user_id == user_id, CareerMemory.status == "approved")
+        .order_by(CareerMemory.created_at, CareerMemory.id)
+        .limit(MAX_APPROVED)
+    )
+    return {
+        "resume": resume_context,
+        "memories": [
+            {"id": str(memory.id), "text": memory.text, "category": memory.category}
+            for memory in memories
+        ],
+    }
+
+
 @router.post("/{conversation_id}/connection-token", response_model=ChatConnectionToken)
 async def create_connection_token(
     conversation_id: UUID,
@@ -158,7 +198,7 @@ async def attach_resume(
                 await session.rollback()
                 logger.exception("Optional evidence extraction failed for résumé %s", resume.id)
                 conversation = await owned_conversation(conversation_id, current_user.id, session)
-        text, truncated = await resume_chat_context(resume.id, session)
+        _, truncated = await resume_chat_context(resume.id, session)
     except DomainError:
         await session.rollback()
         try:
@@ -187,7 +227,6 @@ async def attach_resume(
     return {
         "filename": resume.original_filename,
         "resume_id": str(resume.id),
-        "text": text,
         "truncated": truncated,
     }
 

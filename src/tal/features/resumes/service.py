@@ -4,10 +4,11 @@ from uuid import UUID, uuid4
 from zipfile import BadZipFile, ZipFile
 
 from fastapi import UploadFile
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tal.core.config import get_settings
+from tal.features.conversations.entities import Conversation
 from tal.features.evaluations.entities import JobEvaluation
 from tal.features.resumes.entities import Resume
 from tal.features.resumes.errors import (
@@ -177,5 +178,11 @@ async def  delete_resume(
         if key:
             await storage.delete(storage_key=key)
     await storage.delete(storage_key=resume.storage_key)
+    await session.execute(
+        update(Conversation).where(
+            Conversation.resume_id == resume_id,
+            Conversation.user_id == user_id,
+        ).values(resume_id=None)
+    )
     await session.delete(resume)
     await session.commit()

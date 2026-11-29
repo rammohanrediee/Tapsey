@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { AIChatAgent } from "@cloudflare/ai-chat";
 import { routeAgentRequest } from "agents/routing";
+import type { Connection, WSMessage } from "agents";
 import { createAI } from "agents/models/ai-sdk";
 import { convertToModelMessages, generateText, isStepCount, Output, pruneMessages, streamText, tool } from "ai";
 import { z } from "zod";
@@ -115,7 +116,7 @@ async function verifyChatToken(token: string, secret: string): Promise<ChatClaim
   }
 }
 
-type ChatAuth = { sub: string; cid: string };
+type ChatAuth = { sub: string; cid: string; exp: number };
 
 type CareerMemory = {
   id: string;
@@ -151,17 +152,26 @@ async function talApi(
 }
 
 export class TalChatAgent extends AIChatAgent<Env> {
-  async onConnect(connection: WebSocket, ctx: { request: Request }) {
+  async onConnect(connection: Connection<{ exp: number }>, ctx: { request: Request }) {
     const token = extractChatToken(ctx.request);
     const claims = token && await verifyChatToken(token, this.env.JWT_SECRET_KEY);
-    if (claims) {
-      await this.ctx.storage.put<ChatAuth>("chatAuth", { sub: claims.sub, cid: claims.cid });
+    if (!claims) { connection.close(1008, "Unauthorized"); return; }
+    connection.setState({ exp: claims.exp });
+    await this.ctx.storage.delete("resume");
+    await this.ctx.storage.put<ChatAuth>("chatAuth", { sub: claims.sub, cid: claims.cid, exp: claims.exp });
+  }
+
+  async onMessage(connection: Connection<{ exp: number }>, message: WSMessage) {
+    if (!connection.state || connection.state.exp <= Math.floor(Date.now() / 1000)) {
+      connection.close(1008, "Session expired");
+      return;
     }
+    await super.onMessage(connection, message);
   }
 
   private async resolveChatAuth(): Promise<ChatAuth | null> {
     const cached = await this.ctx.storage.get<ChatAuth>("chatAuth");
-    if (cached?.sub) return cached;
+    if (cached?.sub && cached.exp > Math.floor(Date.now() / 1000)) return cached;
     return null;
   }
 
@@ -201,22 +211,25 @@ export class TalChatAgent extends AIChatAgent<Env> {
 
   async onChatMessage() {
     const ai = createAI({ binding: this.env.AI });
-    const resume = await this.ctx.storage.get<{ filename: string; text: string }>("resume");
+    await this.ctx.storage.delete("resume");
     const auth = await this.resolveChatAuth();
     const userId = auth?.sub;
     const incoming = lastUserText(this.messages);
-    let approvedMemories: CareerMemory[] = [];
-    if (userId) {
-      try {
-        const response = await talApi(this.env, "/api/v1/memories/internal/context", userId, {
-          signal: AbortSignal.timeout(5_000),
-        });
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        approvedMemories = await response.json() as CareerMemory[];
-      } catch {
-        console.error("Tapsey memory context unavailable");
-      }
+    if (!auth) return new Response("Unauthorized", { status: 401 });
+    let context: { resume: { filename: string; text: string } | null; memories: CareerMemory[] };
+    try {
+      const response = await talApi(
+        this.env, `/api/v1/conversations/${auth.cid}/internal/context`, auth.sub,
+        { signal: AbortSignal.timeout(5_000) },
+      );
+      if (!response.ok) return new Response("Chat unavailable", { status: response.status === 404 ? 401 : 503 });
+      context = await response.json() as typeof context;
+    } catch {
+      console.error("Tapsey chat context unavailable");
+      return new Response("Chat unavailable", { status: 503 });
     }
+    const resume = context.resume;
+    const approvedMemories = context.memories;
     if (auth && incoming && !isSmallTalk(incoming)) {
       this.ctx.waitUntil(this.suggestCareerMemories(auth, incoming, approvedMemories));
     }
@@ -330,9 +343,6 @@ export class TalChatAgent extends AIChatAgent<Env> {
     await this.ctx.storage.deleteAll();
   }
 
-  async attachResume(filename: string, text: string): Promise<void> {
-    await this.ctx.storage.put("resume", { filename, text });
-  }
 }
 
 export class TalContainer extends DurableObject<Env> {
@@ -473,11 +483,22 @@ export default {
         if (!claims || claims.cid !== route.name) {
           return new Response("Unauthorized", { status: 401 });
         }
+        try {
+          const active = await talApi(
+            env, `/api/v1/conversations/${claims.cid}/internal/context`, claims.sub,
+            { signal: AbortSignal.timeout(5_000) },
+          );
+          const status = active.status;
+          await active.body?.cancel();
+          if (status !== 200) return new Response("Unauthorized", { status: status === 404 ? 401 : 503 });
+        } catch {
+          return new Response("Chat unavailable", { status: 503 });
+        }
         const url = new URL(candidate.url);
         url.searchParams.delete("token");
-        const headers = new Headers(candidate.headers);
-        headers.set("X-Tal-Chat-Token", token!);
-        return new Request(url, { headers });
+        const forwarded = new Request(url, candidate);
+        forwarded.headers.set("X-Tal-Chat-Token", token!);
+        return forwarded;
       };
       const response = (await routeAgentRequest(request, env, {
         onBeforeConnect: check,
@@ -491,15 +512,6 @@ export default {
     }
 
     const response = await env.TAL_CONTAINER.getByName("tal-api").fetch(request);
-    const attachment = request.method === "POST"
-      && url.pathname.match(/^\/api\/v1\/conversations\/([0-9a-f-]{36})\/attachment$/i);
-    if (attachment && response.status === 201) {
-      const { text, filename, truncated, resume_id } = await response.json() as {
-        text: string; filename: string; truncated: boolean; resume_id: string;
-      };
-      await env.TalChatAgent.getByName(attachment[1]).attachResume(filename, text);
-      return Response.json({ filename, truncated, resume_id }, { status: 201 });
-    }
     const deletedChat = request.method === "DELETE"
       && url.pathname.match(/^\/api\/v1\/conversations\/([0-9a-f-]{36})$/i);
     if (deletedChat && response.status === 204) {
