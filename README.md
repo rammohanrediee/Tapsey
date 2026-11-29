@@ -23,6 +23,16 @@ workloads.
 - [`PRODUCTION.md`](PRODUCTION.md) — deployment, security, reliability, observability,
   recovery, privacy, and release gates
 
+## Coding agents
+
+Start with [`AGENTS.md`](AGENTS.md) for repository guidance. Task-specific Agent Skills
+live in [`.agents/skills/`](.agents/skills/); `AGENTS.md` maps each skill to its use case.
+Agents that do not load skills automatically can read the matching `SKILL.md` directly.
+The skills describe development workflows, not runtime features or permission to deploy.
+
+For branches, commits, and pushes, follow the repository's
+[`deliver-tapsey-changes`](.agents/skills/deliver-tapsey-changes/SKILL.md) skill.
+
 ## Current capabilities
 
 ### Backend
@@ -127,6 +137,21 @@ description is used when a URL cannot be read. Generated PDFs contain reviewed s
 excerpts followed by the complete source résumé text; they preserve the original document
 and do not add claims. Upload and evidence review save job-independent Tapsey CV versions.
 Each job has its own report card; optimization runs only after the user requests it.
+
+## Shared job catalogue
+
+The catalogue is stored in PostgreSQL `job_boards` and `job_postings`, independently of
+individual searches. Greenhouse, Lever, Lever EU, Ashby, and Workable public boards are
+supported. The Cloudflare cron runs every 15 minutes; each invocation scans at most five
+due boards. Successful boards are due again after six hours, and failed boards after one
+hour. A complete feed must leave a posting unseen for 48 hours before closing it.
+
+Curators can add boards without changing the collector. Create a CSV with
+`company_name,board_url` columns, apply migrations, then run
+`python -m tal.features.jobs.catalog your-boards.csv` in the intended environment.
+The import probes each allowed public ATS feed before promoting it to the shared catalogue;
+the scheduler collects its postings on a later tick. The same registration service can
+accept validated discovery candidates in a future automated discovery stage.
 
 Interactive OpenAPI documentation is available at `/docs` while the backend is
 running.
