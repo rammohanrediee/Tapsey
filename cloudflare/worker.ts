@@ -70,7 +70,7 @@ function isSmallTalk(text: string): boolean {
   const normalized = text.trim().toLowerCase();
   if (!normalized || normalized.length > 80) return false;
   if (/\b(job|jobs|role|roles|resume|résumé|hiring|python|engineer|opening)\b/.test(normalized)) return false;
-  return /^(hi|hello|hey|yo|thanks|thank you|good (morning|afternoon|evening|night))\b[!?.\s]*$/.test(normalized);
+  return /^(hi|hello|hey|yo|thanks|thank you|good (morning|afternoon|evening|night))\b(?:[\s,]+(?:tal|tapsey))?[!?.\s]*$/.test(normalized);
 }
 
 function extractChatToken(request: Request): string | null {
