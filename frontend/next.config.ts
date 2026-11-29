@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import type { NextConfig } from "next";
 
 const apiUrl = process.env.TAL_API_URL ?? "http://127.0.0.1:8000";
@@ -11,7 +12,7 @@ const nextConfig: NextConfig = {
   },
   transpilePackages: ["@astryxdesign/core"],
   devIndicators: false,
-  turbopack: { root: __dirname },
+  turbopack: { root: fileURLToPath(new URL(".", import.meta.url)) },
   allowedDevOrigins: ["127.0.0.1"],
   async rewrites() {
     return [
