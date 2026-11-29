@@ -27,11 +27,13 @@ skills above.
 ### Git and GitHub
 
 Use `deliver-tapsey-changes` before naming a branch, preparing commit messages,
-committing, or pushing. Keep tool and agent branding out of branch names, commit
-subjects and bodies, and product-facing code or documentation. Never add a generated-
-work signature or model co-author trailer. Preserve factual names when they are
-required to describe a real integration. Read an installed Git workflow skill as
-well when the current harness provides one.
+committing, or pushing. Create a branch only when the current branch is the wrong
+place for the change. Keep tool and agent branding out of branch names, commit
+subjects and bodies, pull requests, and product-facing code or documentation.
+Write that GitHub text in plain project language. Never add a generated-work
+signature or model co-author trailer. Preserve factual names when they are
+required to describe a real integration. Read the global
+`professional-git-commits` skill as well when it is installed.
 
 Shared catalogue collection runs independently of individual searches. Keep résumé
 evidence, CVs, evaluations, career memories, and applications scoped to their owner.

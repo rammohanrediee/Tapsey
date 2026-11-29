@@ -7,6 +7,9 @@ import { convertToModelMessages, generateText, isStepCount, Output, pruneMessage
 import { z } from "zod";
 
 const PORT = 8000;
+// The FastAPI process from the local README. wrangler dev cannot reach the
+// host Postgres through the API container's localhost, so loopback chat uses this.
+const LOCAL_DEV_API_ORIGIN = "http://127.0.0.1:8000";
 const INACTIVITY_TIMEOUT_MS = 15 * 60 * 1000;
 const CHAT_MODEL = "@cf/zai-org/glm-4.7-flash";
 // GLM-4.7-Flash writes reasoning_content before the answer. Leave it on and a
@@ -132,22 +135,54 @@ const memorySuggestions = z.object({
   })).max(2),
 });
 
+function isLoopbackHost(hostname: string): boolean {
+  return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1";
+}
+
+function chatOriginAllowed(
+  pageOrigin: string | null,
+  requestUrl: URL,
+  frontendUrl: string | undefined,
+): boolean {
+  if (!pageOrigin) return true;
+  let configured = "";
+  if (frontendUrl) {
+    try {
+      configured = new URL(frontendUrl).origin;
+    } catch {
+      configured = "";
+    }
+  }
+  if (configured && pageOrigin === configured) return true;
+  try {
+    return isLoopbackHost(requestUrl.hostname) && isLoopbackHost(new URL(pageOrigin).hostname);
+  } catch {
+    return false;
+  }
+}
+
+function localDevApiOrigin(requestUrl: URL): string | undefined {
+  return isLoopbackHost(requestUrl.hostname) ? LOCAL_DEV_API_ORIGIN : undefined;
+}
+
 async function talApi(
   env: Env,
   path: string,
   userId: string,
   init?: RequestInit,
+  apiOrigin?: string,
 ): Promise<Response> {
+  const headers = {
+    "Content-Type": "application/json",
+    "X-Tal-Chat-Tool-Key": env.CHAT_TOOL_SECRET,
+    "X-Tal-User-Id": userId,
+    ...(init?.headers ?? {}),
+  };
+  if (apiOrigin) {
+    return fetch(new Request(`${apiOrigin}${path}`, { ...init, headers }));
+  }
   return env.TAL_CONTAINER.getByName("tal-api").fetch(
-    new Request(`https://tal-api.internal${path}`, {
-      ...init,
-      headers: {
-        "Content-Type": "application/json",
-        "X-Tal-Chat-Tool-Key": env.CHAT_TOOL_SECRET,
-        "X-Tal-User-Id": userId,
-        ...(init?.headers ?? {}),
-      },
-    }),
+    new Request(`https://tal-api.internal${path}`, { ...init, headers }),
   );
 }
 
@@ -159,6 +194,14 @@ export class TalChatAgent extends AIChatAgent<Env> {
     connection.setState({ exp: claims.exp });
     await this.ctx.storage.delete("resume");
     await this.ctx.storage.put<ChatAuth>("chatAuth", { sub: claims.sub, cid: claims.cid, exp: claims.exp });
+    const localApi = ctx.request.headers.get("X-Tal-Local-Api");
+    if (localApi === LOCAL_DEV_API_ORIGIN) {
+      await this.ctx.storage.put("localApiOrigin", localApi);
+    }
+  }
+
+  private async chatApiOrigin(): Promise<string | undefined> {
+    return (await this.ctx.storage.get<string>("localApiOrigin")) || undefined;
   }
 
   async onMessage(connection: Connection<{ exp: number }>, message: WSMessage) {
@@ -202,7 +245,7 @@ export class TalChatAgent extends AIChatAgent<Env> {
           proposals: result.output.proposals,
         }),
         signal: AbortSignal.timeout(10_000),
-      });
+      }, await this.chatApiOrigin());
       if (!response.ok) console.error("Tapsey memory suggestion save failed", response.status);
     } catch {
       console.error("Tapsey memory suggestion extraction failed");
@@ -216,11 +259,13 @@ export class TalChatAgent extends AIChatAgent<Env> {
     const userId = auth?.sub;
     const incoming = lastUserText(this.messages);
     if (!auth) return new Response("Unauthorized", { status: 401 });
+    const apiOrigin = await this.chatApiOrigin();
     let context: { resume: { filename: string; text: string } | null; memories: CareerMemory[] };
     try {
       const response = await talApi(
         this.env, `/api/v1/conversations/${auth.cid}/internal/context`, auth.sub,
         { signal: AbortSignal.timeout(5_000) },
+        apiOrigin,
       );
       if (!response.ok) return new Response("Chat unavailable", { status: response.status === 404 ? 401 : 503 });
       context = await response.json() as typeof context;
@@ -270,7 +315,7 @@ export class TalChatAgent extends AIChatAgent<Env> {
             conversation_id: auth?.cid ?? null,
             use_resume_skills: true,
           }),
-        });
+        }, apiOrigin);
         if (!response.ok) {
           return { error: "Job search failed", status: response.status };
         }
@@ -288,6 +333,8 @@ export class TalChatAgent extends AIChatAgent<Env> {
           this.env,
           `/api/v1/jobs/internal/profile-summary${query}`,
           userId,
+          undefined,
+          apiOrigin,
         );
         if (!response.ok) {
           return { error: "Profile summary failed", status: response.status };
@@ -459,10 +506,11 @@ export default {
     }
     if (url.pathname.startsWith("/agents/")) {
       const origin = request.headers.get("Origin");
-      const allowedOrigin = env.FRONTEND_URL && new URL(env.FRONTEND_URL).origin;
-      if (origin && origin !== allowedOrigin) {
+      const configuredOrigin = env.FRONTEND_URL ? new URL(env.FRONTEND_URL).origin : "";
+      if (!chatOriginAllowed(origin, url, env.FRONTEND_URL)) {
         return new Response("Forbidden", { status: 403 });
       }
+      const allowedOrigin = origin && isLoopbackHost(url.hostname) ? origin : configuredOrigin;
       if (request.method === "OPTIONS") {
         return new Response(null, {
           status: 204,
@@ -487,6 +535,7 @@ export default {
           const active = await talApi(
             env, `/api/v1/conversations/${claims.cid}/internal/context`, claims.sub,
             { signal: AbortSignal.timeout(5_000) },
+            localDevApiOrigin(new URL(candidate.url)),
           );
           const status = active.status;
           await active.body?.cancel();
@@ -498,6 +547,8 @@ export default {
         url.searchParams.delete("token");
         const forwarded = new Request(url, candidate);
         forwarded.headers.set("X-Tal-Chat-Token", token!);
+        const localApi = localDevApiOrigin(url);
+        if (localApi) forwarded.headers.set("X-Tal-Local-Api", localApi);
         return forwarded;
       };
       const response = (await routeAgentRequest(request, env, {
@@ -511,7 +562,9 @@ export default {
       return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
     }
 
-    const response = await env.TAL_CONTAINER.getByName("tal-api").fetch(request);
+    const response = env.TAL_CONTAINER
+      ? await env.TAL_CONTAINER.getByName("tal-api").fetch(request)
+      : new Response("Tapsey API container is not running", { status: 503 });
     const deletedChat = request.method === "DELETE"
       && url.pathname.match(/^\/api\/v1\/conversations\/([0-9a-f-]{36})$/i);
     if (deletedChat && response.status === 204) {

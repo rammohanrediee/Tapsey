@@ -148,14 +148,11 @@
   min-height: 0;
   flex: 1;
   flex-direction: column;
-  /* Pair surface + prose to system scheme; ignore .workspace --tal-ink flips for greetings. */
-  color-scheme: light dark;
-  background: light-dark(var(--tal-canvas), #171614);
-  color: light-dark(#141413, #f6f4ee);
-  --chat-greeting-ink: light-dark(#141413, #f6f4ee);
-  --chat-greeting-secondary: light-dark(#4f4f4a, #d5d0c6);
-  --color-text-primary: var(--chat-greeting-ink);
-  --color-text-secondary: var(--chat-greeting-secondary);
+  /* Same surface tokens as the workspace, so greeting prose cannot drift from the panel. */
+  background: var(--chat-canvas);
+  color: var(--chat-ink);
+  --color-text-primary: var(--chat-ink);
+  --color-text-secondary: var(--chat-secondary);
 }
 .conversationHeader { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 22px clamp(18px, 5vw, 60px); border-bottom: 1px solid var(--chat-border); background: var(--chat-surface); }
 .conversationHeader h1 { color: var(--chat-ink); font-size: clamp(22px, 2.4vw, 30px); font-weight: 850; letter-spacing: -.035em; line-height: 1.1; }
@@ -201,8 +198,8 @@
 }
 .workspace .startView .noConversation h1 {
   margin-bottom: 14px;
-  color: var(--chat-greeting-ink);
-  -webkit-text-fill-color: var(--chat-greeting-ink);
+  color: var(--chat-ink);
+  -webkit-text-fill-color: var(--chat-ink);
   font-size: clamp(28px, 4vw, 44px);
   font-weight: 900;
   letter-spacing: -.04em;
@@ -216,8 +213,8 @@
   line-height: 1.7;
 }
 .workspace .startView .noConversation > p:not(.trustLine) {
-  color: var(--chat-greeting-secondary);
-  -webkit-text-fill-color: var(--chat-greeting-secondary);
+  color: var(--chat-secondary);
+  -webkit-text-fill-color: var(--chat-secondary);
   font-size: 15px;
   line-height: 1.7;
 }
@@ -226,7 +223,10 @@
   font-size: 15px;
   line-height: 1.7;
 }
-.noConversation .trustLine, .emptyState .trustLine { color: var(--chat-muted); }
+.noConversation .trustLine, .emptyState .trustLine {
+  color: var(--chat-muted);
+  -webkit-text-fill-color: var(--chat-muted);
+}
 .suggestedPrompts { display: flex; flex-wrap: wrap; gap: 10px; max-width: 640px; margin: 20px auto 0; padding: 0; list-style: none; }
 .suggestedPrompts li { display: contents; }
 .suggestedPrompt { min-height: 40px; padding: 10px 14px; border: 1px solid var(--chat-border); border-radius: 999px; background: var(--chat-surface); color: var(--chat-ink); font-size: 13px; font-weight: 650; line-height: 1.35; text-align: left; }
@@ -299,9 +299,9 @@
   max-width: 500px;
   margin: auto;
   padding: 24px;
-  color: var(--chat-greeting-ink, var(--chat-ink));
-  --color-text-primary: var(--chat-greeting-ink, var(--chat-ink));
-  --color-text-secondary: var(--chat-greeting-secondary, var(--chat-secondary));
+  color: var(--chat-ink);
+  --color-text-primary: var(--chat-ink);
+  --color-text-secondary: var(--chat-secondary);
 }
 
 @media (max-width: 767px) {
