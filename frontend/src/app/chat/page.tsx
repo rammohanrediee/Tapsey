@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import ChatWorkspace from "@/components/chat-workspace";
 
 export const metadata: Metadata = {
-  title: "Chat | TAL",
+  title: "Chat | Tapsey",
   description: "Your evidence-led career workspace",
 };
 

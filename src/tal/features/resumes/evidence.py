@@ -129,3 +129,20 @@ async def list_resume_evidence(
         )
     )
     return tuple(evidence.scalars().all())
+
+
+async def review_resume_evidence(
+    *, evidence_id: UUID, user_id: UUID, status: EvidenceStatus, session: AsyncSession
+) -> ResumeEvidence:
+    evidence = await session.scalar(
+        select(ResumeEvidence).join(Resume, Resume.id == ResumeEvidence.resume_id).where(
+            ResumeEvidence.id == evidence_id, Resume.user_id == user_id
+        )
+    )
+    if evidence is None:
+        raise EvidenceNotFoundError()
+    if status not in (EvidenceStatus.CONFIRMED, EvidenceStatus.REJECTED):
+        raise ValueError("Review status must be confirmed or rejected")
+    evidence.status = status
+    await session.flush()
+    return evidence

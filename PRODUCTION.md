@@ -1,8 +1,8 @@
-# TAL Production and Operations Baseline
+# Tapsey Production and Operations Baseline
 
 ## Purpose
 
-This document defines the minimum operational standard for releasing TAL. It is
+This document defines the minimum operational standard for releasing Tapsey. It is
 provider-neutral: a hosting vendor may be selected later, but the selected platform must
 satisfy every requirement below.
 

@@ -1,5 +1,5 @@
 ---
-name: TAL Proof Workbench
+name: Tapsey Proof Workbench
 description: A restrained, proof-led career workspace where every recommendation stays traceable to an exact source.
 colors:
   proof-yellow: "#ffd400"
@@ -106,9 +106,9 @@ components:
 
 ## Overview
 
-TAL's creative north star is **The Proof Workbench**: a calm, editorial workspace where a job seeker can attach a résumé, watch TAL verify it, and inspect the exact evidence behind every claim. The interface should feel decisive and useful, not magical. Proof is the product; AI remains a quiet implementation detail.
+Tapsey's creative north star is **The Proof Workbench**: a calm, editorial workspace where a job seeker can attach a résumé, watch Tapsey verify it, and inspect the exact evidence behind every claim. The interface should feel decisive and useful, not magical. Proof is the product; AI remains a quiet implementation detail.
 
-The visual system combines oversized, confident type with a dense but orderly desktop workbench. Warm gray canvas, white working surfaces, near-black focus areas, and one unmistakable yellow create a recognizable TAL rhythm without copying another AI product's branding or interface. The canonical visual flow is also preserved in the TAL Penpot file: https://design.penpot.app/#/workspace?team-id=63bdc57a-636a-81ba-8008-841b52b079bc&file-id=63bdc57a-636a-81ba-8008-841baf3ecfd1&page-id=1c3e303a-d254-8049-8008-841ecb7d6f9e
+The visual system combines oversized, confident type with a dense but orderly desktop workbench. Warm gray canvas, white working surfaces, near-black focus areas, and one unmistakable yellow create a recognizable Tapsey rhythm without copying another AI product's branding or interface. The canonical visual flow is also preserved in the Tapsey Penpot file: https://design.penpot.app/#/workspace?team-id=63bdc57a-636a-81ba-8008-841b52b079bc&file-id=63bdc57a-636a-81ba-8008-841baf3ecfd1&page-id=1c3e303a-d254-8049-8008-841ecb7d6f9e
 
 Key characteristics:
 
@@ -122,7 +122,7 @@ Key characteristics:
 
 ## Colors
 
-**Proof First Rule.** Proof Yellow (#ffd400) is TAL's signature and the only default accent. Use it for the single primary action, the active work state, and small proof markers. Its hover state is Proof Yellow Hover (#e9c200). Never use yellow as decorative wallpaper, long-form text, or on multiple competing actions.
+**Proof First Rule.** Proof Yellow (#ffd400) is Tapsey's signature and the only default accent. Use it for the single primary action, the active work state, and small proof markers. Its hover state is Proof Yellow Hover (#e9c200). Never use yellow as decorative wallpaper, long-form text, or on multiple competing actions.
 
 **Workbench Rule.** Workspace Ink (#141413) is used for the sidebar, focused analysis surfaces, primary text, and dark actions. Canvas (#f5f5f2), Surface (#ffffff), and Surface Subtle (#ecece8) form the neutral working environment. Ink Secondary (#4f4f4a) and Ink Muted (#6e6e68) support secondary copy and metadata. Border (#d8d8d2) and Border Strong (#a9a9a2) separate content without shadow.
 
@@ -140,7 +140,7 @@ Titles use 1.5rem/800; body text uses 1rem/400 with a generous 1.75 line-height;
 
 ## Elevation
 
-TAL is flat by default. Create hierarchy in this order: canvas change, surface change, border, divider, then spacing. Do not use gradients, glass effects, glowing edges, or floating card shadows in the core product.
+Tapsey is flat by default. Create hierarchy in this order: canvas change, surface change, border, divider, then spacing. Do not use gradients, glass effects, glowing edges, or floating card shadows in the core product.
 
 The sidebar and Analyzing panel use Workspace Ink as intentional focus surfaces. White containers sit on the warm canvas with 1px Border; important containers use Border Strong when selected or editable. Dividers are preferred inside evidence lists so repeated proof rows read as one coherent record rather than a pile of cards.
 
@@ -148,7 +148,7 @@ Focus is visible and consistent: use a 2px Workspace Ink outline with a 3px offs
 
 ## Components
 
-**Brand mark.** A compact near-black TAL tile with a 9px radius. It is a product anchor, not an illustration. Keep it small and pair it with the TAL wordmark in navigation.
+**Brand mark.** A compact near-black tile with a yellow `T` and a 9px radius. It is a product anchor, not an illustration. Pair it with the Tapsey wordmark in navigation.
 
 **Primary action.** Proof Yellow background, Workspace Ink text, 10px radius, minimum 44px height, and bold 0.875rem label. One primary action per region. Hover uses Proof Yellow Hover; pressed may translate by 1px only when reduced motion is not requested; disabled uses Surface Subtle and Ink Muted.
 
@@ -193,7 +193,7 @@ Do:
 
 Don't:
 
-- Present TAL as a generic chatbot, an LLM wrapper, or a résumé “intelligence” dashboard.
+- Present Tapsey as a generic chatbot, an LLM wrapper, or a résumé “intelligence” dashboard.
 - Copy ChatGPT, Claude, ChaTin, Elysium, or any other product's branding, proprietary assets, or distinctive interface.
 - Reveal or simulate private chain-of-thought; show concise progress summaries and evidence artifacts instead.
 - Fabricate job URLs, match scores, metrics, testimonials, résumé changes, or download capability.

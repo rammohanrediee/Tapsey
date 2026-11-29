@@ -78,3 +78,7 @@ class ResumeEvidenceCorrection(BaseModel):
         min_length=1,
         max_length=2_000,
     )
+
+
+class ResumeEvidenceReview(BaseModel):
+    status: EvidenceStatus

@@ -19,10 +19,10 @@ from tal.features.auth.dependencies import get_current_user
 from tal.features.auth.entities import User
 from tal.features.auth.errors import InvalidCredentialsError
 from tal.features.auth.oauth import oauth
+from tal.features.auth.rate_limit import rate_limit_login, rate_limit_oauth, rate_limit_register
 from tal.features.auth.schemas import TokenResponse, UserRead, UserRegister
 from tal.features.auth.security import create_access_token
 from tal.features.auth.service import authenticate_user, get_or_create_external_user
-from tal.features.auth.rate_limit import rate_limit_login, rate_limit_oauth, rate_limit_register
 from tal.features.auth.service import register as register_service
 
 router = APIRouter(prefix="/auth")

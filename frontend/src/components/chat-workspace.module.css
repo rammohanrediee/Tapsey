@@ -123,7 +123,7 @@
 .authBrand { position: absolute; top: 24px; left: 24px; display: flex; align-items: center; gap: 10px; color: var(--tal-ink); font-size: 20px; font-weight: 900; }
 .authDialog { width: min(100%, 440px); padding: clamp(24px, 5vw, 40px); border: 1px solid var(--tal-border); border-radius: 18px; background: var(--tal-surface); box-shadow: 0 14px 35px color-mix(in srgb, var(--tal-ink) 8%, transparent); }
 .authDialog h1 { margin: 6px 0 12px; color: var(--chat-ink, var(--tal-ink)); font-size: clamp(30px, 6vw, 42px); font-weight: 900; letter-spacing: -.04em; line-height: 1.08; }
-.authDialog p:not(.eyebrow) { color: var(--chat-secondary, var(--tal-secondary)); font-size: 15px; line-height: 1.6; }
+.authDialog p { color: var(--chat-secondary, var(--tal-secondary)); font-size: 15px; line-height: 1.6; }
 .signInButton { display: inline-flex; min-height: 46px; align-items: center; justify-content: center; gap: 12px; margin-top: 28px; padding: 0 20px; border-radius: 10px; background: var(--tal-yellow); color: #141413; font-size: 14px; font-weight: 800; }
 .signInButton:hover { background: var(--tal-yellow-hover); }
 .signInButton:focus-visible { outline: 2px solid var(--tal-ink); outline-offset: 3px; }
@@ -156,7 +156,6 @@
 }
 .conversationHeader { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 22px clamp(18px, 5vw, 60px); border-bottom: 1px solid var(--chat-border); background: var(--chat-surface); }
 .conversationHeader h1 { color: var(--chat-ink); font-size: clamp(22px, 2.4vw, 30px); font-weight: 850; letter-spacing: -.035em; line-height: 1.1; }
-.eyebrow { margin-bottom: 5px; color: var(--chat-secondary); font-size: 12px; font-weight: 700; letter-spacing: .02em; }
 .connectionStatus {
   flex: none;
   display: inline-flex;

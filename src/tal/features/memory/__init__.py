@@ -1,0 +1,1 @@
+"""User-approved career memory."""

@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tal.features.conversations.entities import Conversation
@@ -37,15 +37,25 @@ class ChatSearchResult:
 
 
 async def catalog_is_stale(session: AsyncSession) -> bool:
-    result = await session.execute(
-        select(func.max(JobBoard.last_scanned_at)).where(JobBoard.is_catalog.is_(True))
+    cutoff = datetime.now(UTC) - timedelta(hours=CATALOG_STALE_HOURS)
+    stale = await session.scalar(
+        select(JobBoard.id)
+        .where(
+            JobBoard.is_catalog.is_(True),
+            or_(
+                JobBoard.last_scanned_at.is_(None),
+                JobBoard.last_scanned_at < cutoff,
+                JobBoard.last_error.is_not(None),
+            ),
+        )
+        .limit(1)
     )
-    latest = result.scalar_one_or_none()
-    if latest is None:
+    if stale is not None:
         return True
-    if latest.tzinfo is None:
-        latest = latest.replace(tzinfo=UTC)
-    return datetime.now(UTC) - latest > timedelta(hours=CATALOG_STALE_HOURS)
+    return (
+        await session.scalar(select(JobBoard.id).where(JobBoard.is_catalog.is_(True)).limit(1))
+        is None
+    )
 
 
 def posting_to_job_read(posting: JobPosting, board: JobBoard) -> JobRead:

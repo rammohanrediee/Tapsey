@@ -36,6 +36,7 @@ class FoundJob:
 class FetchedFeed:
     jobs: list[FoundJob]
     source_snapshot: bytes
+    complete: bool = True
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -55,7 +56,7 @@ def parse_board_url(value: str) -> BoardSource:
         or parsed.query
         or parsed.fragment
     ):
-        raise ValueError("Use a public HTTPS Greenhouse, Lever, or Ashby board URL")
+        raise ValueError("Use a supported public HTTPS ATS board URL")
     host = (parsed.hostname or "").lower()
     parts = [part for part in parsed.path.split("/") if part]
     if (
@@ -73,6 +74,8 @@ def parse_board_url(value: str) -> BoardSource:
         provider = "lever-eu" if host == "jobs.eu.lever.co" else "lever"
     elif host == "jobs.ashbyhq.com" and len(parts) == 1:
         provider = "ashby"
+    elif host == "apply.workable.com" and len(parts) == 1:
+        provider = "workable"
     else:
         raise ValueError("That board is not supported yet")
     slug = parts[0]
@@ -84,19 +87,21 @@ def parse_board_url(value: str) -> BoardSource:
 def feed_url(source: BoardSource) -> str:
     slug = quote(source.slug, safe="")
     if source.provider == "greenhouse":
-        return f"https://boards-api.greenhouse.io/v1/boards/{slug}/jobs"
+        return f"https://boards-api.greenhouse.io/v1/boards/{slug}/jobs?content=true"
     if source.provider in {"lever", "lever-eu"}:
         host = "api.eu.lever.co" if source.provider == "lever-eu" else "api.lever.co"
         return f"https://{host}/v0/postings/{slug}?mode=json"
     if source.provider == "ashby":
         return f"https://api.ashbyhq.com/posting-api/job-board/{slug}?includeCompensation=true"
+    if source.provider == "workable":
+        return f"https://apply.workable.com/api/v1/widget/accounts/{slug}?details=true"
     raise ValueError("Unsupported provider")
 
 
 def _fetch_json(url: str) -> object:
     opener = build_opener(NoRedirect())
     request = Request(
-        url, headers={"Accept": "application/json", "User-Agent": "TAL-Job-Scanner/1.0"}
+        url, headers={"Accept": "application/json", "User-Agent": "Tapsey-Job-Scanner/1.0"}
     )
     try:
         with opener.open(request, timeout=12) as response:
@@ -123,16 +128,17 @@ def _public_url(value: object) -> str | None:
 
 
 def normalize_jobs(source: BoardSource, data: object) -> list[FoundJob]:
-    if source.provider == "greenhouse" or source.provider == "ashby":
+    if source.provider in {"greenhouse", "ashby", "workable"}:
         rows = data.get("jobs") if isinstance(data, dict) else None
     else:
         rows = data
     if not isinstance(rows, list):
         raise ValueError("Unexpected job feed format")
     jobs: list[FoundJob] = []
+    seen_ids: set[str] = set()
     for row in rows:
         if not isinstance(row, dict):
-            continue
+            raise ValueError("Unexpected job feed row")
         if source.provider == "greenhouse":
             external_id, title = row.get("id"), row.get("title")
             location = (
@@ -155,6 +161,20 @@ def normalize_jobs(source: BoardSource, data: object) -> list[FoundJob]:
             description = row.get("descriptionPlain")
             employment_type = row.get("employmentType")
             work_mode = row.get("workplaceType")
+        elif source.provider == "workable":
+            external_id, title = row.get("shortcode"), row.get("title")
+            location = ", ".join(
+                part
+                for part in (row.get("city"), row.get("state"), row.get("country"))
+                if isinstance(part, str) and part.strip()
+            ) or None
+            job_url = _public_url(row.get("application_url")) or _public_url(
+                row.get("shortlink")
+            )
+            apply_url = _public_url(row.get("url")) or job_url
+            description = row.get("description")
+            employment_type = row.get("employment_type")
+            work_mode = row.get("workplace_type")
         else:
             external_id, title = row.get("id"), row.get("text")
             categories = row.get("categories") or {}
@@ -173,7 +193,10 @@ def normalize_jobs(source: BoardSource, data: object) -> list[FoundJob]:
             or not job_url
             or not apply_url
         ):
-            continue
+            raise ValueError("Incomplete job feed row")
+        if str(external_id) in seen_ids:
+            raise ValueError("Duplicate job ID in feed")
+        seen_ids.add(str(external_id))
         jobs.append(
             FoundJob(
                 str(external_id),

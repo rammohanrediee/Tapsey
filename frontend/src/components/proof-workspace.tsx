@@ -139,7 +139,7 @@ function AnalysisPanel({ resume, open, onToggle }: { resume: ResumeRead; open: b
           <ol aria-label="Résumé processing progress">
             <AnalysisStep state="done" label="Résumé received" detail={resume.original_filename} />
             <AnalysisStep state={ready ? "done" : failed ? "error" : "current"} label="Finding proof" detail={failed ? "Processing failed" : "Skills, experience, projects, education, and achievements"} />
-            <AnalysisStep state={ready ? "done" : "waiting"} label="Linking exact sources" detail={ready ? "Every claim is connected to its source quote" : "TAL only presents claims it can cite"} last />
+            <AnalysisStep state={ready ? "done" : "waiting"} label="Linking exact sources" detail={ready ? "Every claim is connected to its source quote" : "Tapsey only presents claims it can cite"} last />
           </ol>
           <p className="mt-4 border-t border-white/10 pt-4 text-xs leading-5 text-white/50">These are progress summaries, not private model reasoning. Collapse this panel whenever you want.</p>
         </div>
@@ -162,7 +162,7 @@ function EvidenceSkeleton() {
   );
 }
 
-function EvidenceList({ items, loadState, error, drafts, editingId, savingId, onEdit, onCancel, onDraft, onSave }: {
+function EvidenceList({ items, loadState, error, drafts, editingId, savingId, onEdit, onCancel, onDraft, onSave, onReview }: {
   items: EvidenceRead[];
   loadState: LoadState;
   error: string | null;
@@ -173,9 +173,10 @@ function EvidenceList({ items, loadState, error, drafts, editingId, savingId, on
   onCancel: () => void;
   onDraft: (id: string, value: string) => void;
   onSave: (item: EvidenceRead) => void;
+  onReview: (item: EvidenceRead, status: "confirmed" | "rejected") => void;
 }) {
   if (loadState === "loading") return <EvidenceSkeleton />;
-  if (loadState === "error") return <div role="alert" className="rounded-[14px] border border-tal-red/25 bg-tal-red-soft p-5 text-sm text-tal-red">{error ?? "TAL could not load this résumé’s evidence. Refresh and try again."}</div>;
+  if (loadState === "error") return <div role="alert" className="rounded-[14px] border border-tal-red/25 bg-tal-red-soft p-5 text-sm text-tal-red">{error ?? "Tapsey could not load this résumé’s evidence. Refresh and try again."}</div>;
   if (loadState === "ready" && items.length === 0) return <div className="border-y border-tal-border py-10 text-center"><h2 className="text-lg font-semibold">No proof was found yet</h2><p className="mx-auto mt-2 max-w-md text-sm leading-6 text-tal-muted">Try a résumé version with clearer experience, project, or skill details.</p></div>;
 
   return (
@@ -196,9 +197,9 @@ function EvidenceList({ items, loadState, error, drafts, editingId, savingId, on
                 </div>
                 {editing ? (
                   <div className="mt-4">
-                    <label htmlFor={`evidence-${item.id}`} className="text-sm font-semibold">Correct TAL’s claim</label>
+                    <label htmlFor={`evidence-${item.id}`} className="text-sm font-semibold">Correct Tapsey’s claim</label>
                     <textarea id={`evidence-${item.id}`} value={drafts[item.id] ?? claim} onChange={(event) => onDraft(item.id, event.target.value)} rows={4} maxLength={2000} className="mt-2 min-h-28 w-full resize-y rounded-[12px] border border-tal-border-strong bg-white px-3 py-3 text-sm leading-6 outline-none focus:border-tal-ink" />
-                    <p className="mt-2 text-xs leading-5 text-tal-muted">The correction changes TAL’s interpretation. The exact source quote stays unchanged.</p>
+                    <p className="mt-2 text-xs leading-5 text-tal-muted">The correction changes Tapsey’s interpretation. The exact source quote stays unchanged.</p>
                     <div className="mt-3 flex flex-wrap gap-2">
                       <button type="button" onClick={() => onSave(item)} disabled={saving || !(drafts[item.id] ?? "").trim()} className="min-h-11 rounded-[10px] bg-tal-ink px-4 text-sm font-semibold text-white transition-colors hover:bg-tal-secondary disabled:cursor-not-allowed disabled:opacity-45">{saving ? "Saving correction…" : "Save correction"}</button>
                       <button type="button" onClick={onCancel} disabled={saving} className="min-h-11 rounded-[10px] px-4 text-sm font-semibold text-tal-muted transition-colors hover:bg-tal-subtle disabled:opacity-45">Keep original</button>
@@ -208,7 +209,7 @@ function EvidenceList({ items, loadState, error, drafts, editingId, savingId, on
                 {item.canonical_skill_name && <p className="mt-3 text-xs text-tal-muted">Normalized skill: <span className="font-medium text-tal-secondary">{item.canonical_skill_name}</span></p>}
               </div>
               <blockquote className="min-w-0 border-t border-tal-border pt-4 text-sm leading-6 text-tal-secondary md:border-l md:border-t-0 md:pl-6 md:pt-0"><span className="mb-2 block text-xs font-semibold text-tal-ink">Exact source quote</span>“{item.source_text}”</blockquote>
-              {!editing && <div className="md:self-start"><button type="button" onClick={() => onEdit(item)} className="flex min-h-11 items-center gap-2 rounded-[10px] border border-tal-border px-3 text-sm font-semibold text-tal-muted transition-colors hover:border-tal-border-strong hover:bg-tal-subtle hover:text-tal-ink" aria-label={`Correct evidence: ${claim}`}><PencilIcon /> Correct</button></div>}
+              {!editing && <div className="flex flex-wrap gap-2 md:self-start"><button type="button" onClick={() => onEdit(item)} className="flex min-h-11 items-center gap-2 rounded-[10px] border border-tal-border px-3 text-sm font-semibold text-tal-muted transition-colors hover:border-tal-border-strong hover:bg-tal-subtle hover:text-tal-ink" aria-label={`Correct evidence: ${claim}`}><PencilIcon /> Correct</button><button type="button" disabled={saving} onClick={() => onReview(item, "confirmed")} className="min-h-11 rounded-[10px] border border-tal-border px-3 text-sm font-semibold">Confirm</button><button type="button" disabled={saving} onClick={() => onReview(item, "rejected")} className="min-h-11 rounded-[10px] border border-tal-border px-3 text-sm font-semibold">Reject</button></div>}
             </div>
           </li>
         );
@@ -226,6 +227,7 @@ export default function ProofWorkspace() {
   const [uploadProgress, setUploadProgress] = useState(0);
   const [uploading, setUploading] = useState(false);
   const [resume, setResume] = useState<ResumeRead | null>(null);
+  const [previousResumes, setPreviousResumes] = useState<ResumeRead[]>([]);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState(false);
   const [analysisOpen, setAnalysisOpen] = useState(true);
@@ -235,6 +237,17 @@ export default function ProofWorkspace() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [savingId, setSavingId] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    void apiFetch("/backend/api/v1/resumes/").then(async (response) => {
+      if (!response.ok) return;
+      const saved = await response.json() as ResumeRead[];
+      if (!cancelled) setPreviousResumes(saved);
+    }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [user]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -267,7 +280,7 @@ export default function ProofWorkspace() {
         const response = await apiFetch(`/backend/api/v1/resumes/${resume?.id}`, { signal: controller.signal });
         if (!response.ok) {
           const data = (await response.json().catch(() => ({}))) as ApiError;
-          throw new Error(apiMessage(data, "TAL could not check this résumé’s status."));
+          throw new Error(apiMessage(data, "Tapsey could not check this résumé’s status."));
         }
         const nextResume = (await response.json()) as ResumeRead;
         setResume(nextResume);
@@ -277,15 +290,15 @@ export default function ProofWorkspace() {
         }
         if (nextResume.status === "failed") {
           setError(true);
-          setFeedback("TAL could not analyze this résumé. Start a new review and upload it again.");
+          setFeedback("Tapsey could not analyze this résumé. Start a new review and upload it again.");
           return;
         }
-        setFeedback(nextResume.status === "processing" ? "TAL is finding proof and linking exact sources…" : "Your résumé is queued for analysis…");
+        setFeedback(nextResume.status === "processing" ? "Tapsey is finding proof and linking exact sources…" : "Your résumé is queued for analysis…");
         timer = setTimeout(() => void poll(), POLL_INTERVAL_MS);
       } catch (caught) {
         if (caught instanceof DOMException && caught.name === "AbortError") return;
         setError(true);
-        setFeedback(caught instanceof Error ? caught.message : "TAL could not check this résumé’s status.");
+        setFeedback(caught instanceof Error ? caught.message : "Tapsey could not check this résumé’s status.");
       }
     }
     timer = setTimeout(() => void poll(), POLL_INTERVAL_MS);
@@ -301,14 +314,14 @@ export default function ProofWorkspace() {
         const response = await apiFetch(`/backend/api/v1/resumes/${resume?.id}/evidence`, { signal: controller.signal });
         if (!response.ok) {
           const data = (await response.json().catch(() => ({}))) as ApiError;
-          throw new Error(apiMessage(data, "TAL could not load this résumé’s evidence."));
+          throw new Error(apiMessage(data, "Tapsey could not load this résumé’s evidence."));
         }
         setEvidence((await response.json()) as EvidenceRead[]);
         setEvidenceState("ready");
       } catch (caught) {
         if (caught instanceof DOMException && caught.name === "AbortError") return;
         setEvidenceState("error");
-        setEvidenceFeedback(caught instanceof Error ? caught.message : "TAL could not load this résumé’s evidence.");
+        setEvidenceFeedback(caught instanceof Error ? caught.message : "Tapsey could not load this résumé’s evidence.");
       }
     }
     void loadEvidence();
@@ -366,20 +379,20 @@ export default function ProofWorkspace() {
         request.responseType = "json";
         request.upload.addEventListener("progress", (progress) => { if (progress.lengthComputable) setUploadProgress(Math.min(Math.round((progress.loaded / progress.total) * 100), 99)); });
         request.addEventListener("load", () => resolve({ status: request.status, data: (request.response ?? {}) as ResumeRead | ApiError }));
-        request.addEventListener("error", () => reject(new Error("TAL could not reach the server. Check your connection and try again.")));
+        request.addEventListener("error", () => reject(new Error("Tapsey could not reach the server. Check your connection and try again.")));
         request.addEventListener("abort", () => reject(new DOMException("Upload cancelled", "AbortError")));
         request.send(body);
       });
-      if (result.status < 200 || result.status >= 300) throw new Error(apiMessage(result.data as ApiError, result.status === 401 ? "Sign in before uploading your résumé." : "TAL could not upload this résumé."));
+      if (result.status < 200 || result.status >= 300) throw new Error(apiMessage(result.data as ApiError, result.status === 401 ? "Sign in before uploading your résumé." : "Tapsey could not upload this résumé."));
       setUploadProgress(100);
       setResume(result.data as ResumeRead);
       setFile(null);
       setAnalysisOpen(true);
-      setFeedback("Upload complete. TAL is preparing cited proof for your review.");
+      setFeedback("Upload complete. Tapsey is preparing cited proof for your review.");
     } catch (caught) {
       if (caught instanceof DOMException && caught.name === "AbortError") return;
       setError(true);
-      setFeedback(caught instanceof Error ? caught.message : "TAL could not upload this résumé.");
+      setFeedback(caught instanceof Error ? caught.message : "Tapsey could not upload this résumé.");
     } finally {
       setUploading(false);
       requestRef.current = null;
@@ -399,14 +412,34 @@ export default function ProofWorkspace() {
       });
       if (!response.ok) {
         const data = (await response.json().catch(() => ({}))) as ApiError;
-        throw new Error(apiMessage(data, "TAL could not save this correction."));
+        throw new Error(apiMessage(data, "Tapsey could not save this correction."));
       }
       const updated = (await response.json()) as EvidenceRead;
       setEvidence((items) => items.map((entry) => entry.id === updated.id ? updated : entry));
       setEditingId(null);
       setEvidenceFeedback("Correction saved. The original source quote remains unchanged.");
     } catch (caught) {
-      setEvidenceFeedback(caught instanceof Error ? caught.message : "TAL could not save this correction.");
+      setEvidenceFeedback(caught instanceof Error ? caught.message : "Tapsey could not save this correction.");
+    } finally {
+      setSavingId(null);
+    }
+  }
+
+  async function reviewEvidence(item: EvidenceRead, status: "confirmed" | "rejected") {
+    setSavingId(item.id);
+    setEvidenceFeedback(null);
+    try {
+      const response = await apiFetch(`/backend/api/v1/resumes/evidence/${item.id}/review`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      });
+      if (!response.ok) throw new Error("Could not save your review.");
+      const updated = await response.json() as EvidenceRead;
+      setEvidence((items) => items.map((entry) => entry.id === updated.id ? updated : entry));
+      setEvidenceFeedback("Review saved. You can now evaluate a job using confirmed evidence.");
+    } catch (caught) {
+      setEvidenceFeedback(caught instanceof Error ? caught.message : "Could not save your review.");
     } finally {
       setSavingId(null);
     }
@@ -417,12 +450,13 @@ export default function ProofWorkspace() {
     <main className="flex min-h-dvh bg-tal-canvas text-tal-ink">
       <a href="#main-content" className="sr-only z-50 rounded-[8px] bg-tal-ink px-4 py-3 text-white focus:not-sr-only focus:fixed focus:left-4 focus:top-4">Skip to main content</a>
       <aside className="hidden w-64 shrink-0 flex-col bg-tal-ink px-4 py-5 text-white lg:flex">
-        <Link href="/" className="flex min-h-11 items-center gap-3 px-2 text-lg font-bold tracking-[-0.02em]"><span className="grid size-8 place-items-center rounded-[9px] bg-tal-yellow text-sm font-black text-tal-ink">T</span>TAL</Link>
+        <Link href="/" className="flex min-h-11 items-center gap-3 px-2 text-lg font-bold tracking-[-0.02em]"><span className="grid size-8 place-items-center rounded-[9px] bg-tal-yellow text-sm font-black text-tal-ink">T</span>Tapsey</Link>
         <button type="button" onClick={reset} className="mt-7 flex min-h-12 items-center gap-3 rounded-[10px] bg-tal-yellow px-4 text-sm font-bold text-tal-ink transition-colors hover:bg-tal-yellow-hover"><PlusIcon /> New review</button>
         <nav className="mt-8 space-y-1" aria-label="Main navigation">
           <Link href="/" className="flex min-h-11 items-center gap-3 rounded-[10px] px-3 text-sm font-medium text-white/70 transition-colors hover:bg-white/[.06] hover:text-white"><HomeIcon /> Home</Link>
           <a href={ready ? "#evidence-review" : "#resume-workflow"} className="flex min-h-11 items-center gap-3 rounded-[10px] bg-white/10 px-3 text-sm font-semibold text-tal-yellow"><DocumentIcon /> Proofs</a>
           <Link href="/applications" className="flex min-h-11 items-center gap-3 rounded-[10px] px-3 text-sm font-medium text-white/70 transition-colors hover:bg-white/[.06] hover:text-white"><BriefcaseIcon /> Applications</Link>
+          <Link href="/evaluations" className="flex min-h-11 items-center gap-3 rounded-[10px] px-3 text-sm font-medium text-white/70 transition-colors hover:bg-white/[.06] hover:text-white"><BriefcaseIcon /> Evaluate job</Link>
         </nav>
         <div className="mt-auto border-t border-white/10 pt-4">
           {user ? <div className="px-2 py-2"><p className="text-xs text-white/45">Signed in as</p><p className="mt-1 truncate text-sm font-medium" title={user.email}>{user.email}</p><button type="button" onClick={() => void logout()} className="mt-3 min-h-11 text-sm font-semibold text-white/65 hover:text-white">Log out</button></div> : <Link href="/login" className="flex min-h-11 items-center justify-between rounded-[10px] px-3 text-sm font-semibold text-white/75 hover:bg-white/[.06] hover:text-white">Sign in <span aria-hidden="true">→</span></Link>}
@@ -431,7 +465,7 @@ export default function ProofWorkspace() {
 
       <section className="flex min-w-0 flex-1 flex-col">
         <header className="flex min-h-16 items-center justify-between border-b border-tal-border bg-white px-4 sm:px-6 lg:px-8">
-          <Link href="/" className="flex min-h-11 items-center gap-2 font-bold lg:hidden"><span className="grid size-8 place-items-center rounded-[9px] bg-tal-yellow text-sm font-black">T</span>TAL</Link>
+          <Link href="/" className="flex min-h-11 items-center gap-2 font-bold lg:hidden"><span className="grid size-8 place-items-center rounded-[9px] bg-tal-yellow text-sm font-black">T</span>Tapsey</Link>
           <p className="hidden text-sm font-semibold text-tal-secondary lg:block">Proof-led career workspace</p>
           {authLoading ? <div className="tal-skeleton h-10 w-28 rounded-[10px]" aria-label="Checking sign-in status" /> : user ? <div className="flex items-center gap-2"><span className="hidden max-w-52 truncate text-sm text-tal-secondary sm:block" title={user.email}>{user.email}</span><button type="button" onClick={() => void logout()} className="min-h-11 rounded-[10px] px-3 text-sm font-semibold text-tal-secondary hover:bg-tal-subtle lg:hidden">Log out</button></div> : <Link href="/login" className="flex min-h-11 items-center rounded-[10px] bg-tal-ink px-4 text-sm font-semibold text-white">Sign in</Link>}
         </header>
@@ -440,9 +474,8 @@ export default function ProofWorkspace() {
           <div id="resume-workflow" className={`mx-auto w-full px-4 sm:px-6 lg:px-8 ${ready ? "max-w-6xl py-8 sm:py-12" : "max-w-4xl py-10 sm:py-16"}`}>
             {!resume ? (
               <section className="mx-auto flex min-h-[calc(100dvh-10rem)] max-w-3xl flex-col justify-center">
-                <p className="text-sm font-semibold text-tal-secondary">Your résumé. Your evidence.</p>
-                <h1 className="mt-4 max-w-2xl text-4xl font-black leading-[1.02] tracking-[-0.035em] text-balance sm:text-6xl">What do you want to prove?</h1>
-                <p className="mt-5 max-w-xl text-base leading-7 text-tal-secondary text-pretty sm:text-lg">Attach your résumé when you want TAL to support career decisions with exact source quotes—not opaque scores.</p>
+                <h1 className="max-w-2xl text-4xl font-black leading-[1.02] tracking-[-0.035em] text-balance sm:text-6xl">What do you want to prove?</h1>
+                <p className="mt-5 max-w-xl text-base leading-7 text-tal-secondary text-pretty sm:text-lg">Attach your résumé when you want Tapsey to support career decisions with exact source quotes—not opaque scores.</p>
                 <form onSubmit={upload} className="mt-10 rounded-[16px] bg-tal-ink p-3 text-white">
                   <input ref={fileInputRef} type="file" accept=".pdf,.docx" className="sr-only" aria-label="Attach a PDF or DOCX résumé" onChange={(event) => { const selected = event.target.files?.[0]; if (selected) { setFile(selected); setError(false); setFeedback(null); } event.target.value = ""; }} />
                   {file ? (
@@ -454,24 +487,26 @@ export default function ProofWorkspace() {
                     <button type="button" onClick={openPicker} disabled={authLoading} className="flex min-h-16 w-full items-center justify-between gap-4 rounded-[12px] bg-white/[.06] px-4 text-left hover:bg-white/10 disabled:cursor-wait disabled:opacity-60"><span className="flex items-center gap-3"><span className="flex size-10 items-center justify-center rounded-full bg-tal-yellow text-tal-ink"><PaperclipIcon /></span><span><span className="block text-sm font-semibold">{!authLoading && !user ? "Sign in to attach your résumé" : "Attach your résumé"}</span><span className="mt-1 block text-xs text-white/50">Private PDF or DOCX</span></span></span><span aria-hidden="true" className="text-lg text-white/45">→</span></button>
                   )}
                 </form>
+                {previousResumes.length > 0 && <div className="mt-7"><h2 className="font-semibold">Your previous résumés</h2><div className="mt-3 flex flex-wrap gap-2">{previousResumes.map((saved) => <button key={saved.id} type="button" onClick={() => setResume(saved)} className="rounded-lg border border-tal-border px-4 py-2 text-sm">{saved.original_filename} · {saved.status}</button>)}</div></div>}
                 <div aria-live="polite" className="min-h-10 px-2 pt-3">{feedback ? <p role={error ? "alert" : "status"} className={`text-sm ${error ? "text-tal-red" : "text-tal-secondary"}`}>{feedback}</p> : <p className="text-sm text-tal-muted">Your original file and every source quote stay unchanged.</p>}</div>
               </section>
             ) : ready ? (
               <section id="evidence-review" aria-labelledby="evidence-heading">
                 <div className="flex flex-col gap-5 border-b border-tal-border pb-7 sm:flex-row sm:items-end sm:justify-between">
-                  <div><p className="text-sm font-semibold text-tal-green">Analysis complete</p><h1 id="evidence-heading" className="mt-2 max-w-3xl text-3xl font-black tracking-[-0.03em] text-balance sm:text-5xl">Here’s what your résumé can prove.</h1><p className="mt-4 max-w-2xl text-sm leading-6 text-tal-secondary sm:text-base">Review TAL’s interpretation beside the exact source text. Correct a claim without changing the original résumé.</p></div>
+                  <div><p className="text-sm font-semibold text-tal-green">Analysis complete</p><h1 id="evidence-heading" className="mt-2 max-w-3xl text-3xl font-black tracking-[-0.03em] text-balance sm:text-5xl">Here’s what your résumé can prove.</h1><p className="mt-4 max-w-2xl text-sm leading-6 text-tal-secondary sm:text-base">Review Tapsey’s interpretation beside the exact source text. Correct a claim without changing the original résumé.</p></div>
                   <button type="button" onClick={reset} className="min-h-11 self-start rounded-[10px] bg-tal-yellow px-4 text-sm font-bold hover:bg-tal-yellow-hover sm:self-auto">Review another résumé</button>
                 </div>
                 <div className="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]"><AnalysisPanel resume={resume} open={analysisOpen} onToggle={() => setAnalysisOpen((value) => !value)} /><ResumeFile resume={resume} /></div>
                 <div className="mt-10">
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><p className="text-sm font-semibold text-tal-secondary">{evidence.length} {evidence.length === 1 ? "proof" : "proofs"} found</p><p className="text-xs text-tal-muted">Confidence scores stay hidden; sources stay visible.</p></div>
                   {evidenceFeedback && evidenceState !== "error" && <p role="status" className="mb-4 rounded-[10px] bg-tal-green-soft px-4 py-3 text-sm text-tal-green">{evidenceFeedback}</p>}
-                  <EvidenceList items={evidence} loadState={evidenceState} error={evidenceFeedback} drafts={drafts} editingId={editingId} savingId={savingId} onEdit={(item) => { setEditingId(item.id); setDrafts((values) => ({ ...values, [item.id]: item.corrected_text ?? item.extracted_text })); }} onCancel={() => setEditingId(null)} onDraft={(id, value) => setDrafts((values) => ({ ...values, [id]: value }))} onSave={(item) => void saveCorrection(item)} />
+                  <EvidenceList items={evidence} loadState={evidenceState} error={evidenceFeedback} drafts={drafts} editingId={editingId} savingId={savingId} onEdit={(item) => { setEditingId(item.id); setDrafts((values) => ({ ...values, [item.id]: item.corrected_text ?? item.extracted_text })); }} onCancel={() => setEditingId(null)} onDraft={(id, value) => setDrafts((values) => ({ ...values, [id]: value }))} onSave={(item) => void saveCorrection(item)} onReview={(item, status) => void reviewEvidence(item, status)} />
+                  {evidence.some((item) => item.status === "confirmed" || item.status === "corrected") && <Link href="/evaluations" className="mt-6 inline-flex min-h-11 items-center rounded-[10px] bg-tal-ink px-5 font-semibold text-white">Evaluate a job →</Link>}
                 </div>
               </section>
             ) : (
               <section className="mx-auto max-w-3xl" aria-labelledby="processing-heading">
-                <div className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between"><div><p className="text-sm font-semibold text-tal-secondary">Résumé attached</p><h1 id="processing-heading" className="mt-2 text-3xl font-black tracking-[-0.03em] text-balance sm:text-5xl">TAL is finding proof.</h1><p className="mt-4 max-w-xl text-sm leading-6 text-tal-secondary sm:text-base">You can see the work that matters: status, what TAL is checking, and whether exact sources are linked.</p></div><button type="button" onClick={reset} className="min-h-11 self-start rounded-[10px] border border-tal-border px-4 text-sm font-semibold text-tal-secondary hover:border-tal-border-strong hover:bg-tal-subtle">Cancel review</button></div>
+                <div className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between"><div><p className="text-sm font-semibold text-tal-secondary">Résumé attached</p><h1 id="processing-heading" className="mt-2 text-3xl font-black tracking-[-0.03em] text-balance sm:text-5xl">Tapsey is finding proof.</h1><p className="mt-4 max-w-xl text-sm leading-6 text-tal-secondary sm:text-base">You can see the work that matters: status, what Tapsey is checking, and whether exact sources are linked.</p></div><button type="button" onClick={reset} className="min-h-11 self-start rounded-[10px] border border-tal-border px-4 text-sm font-semibold text-tal-secondary hover:border-tal-border-strong hover:bg-tal-subtle">Cancel review</button></div>
                 <ResumeFile resume={resume} />
                 <div className="mt-4"><AnalysisPanel resume={resume} open={analysisOpen} onToggle={() => setAnalysisOpen((value) => !value)} /></div>
                 {feedback && <p role={error ? "alert" : "status"} className={`mt-4 rounded-[10px] px-4 py-3 text-sm ${error ? "bg-tal-red-soft text-tal-red" : "bg-tal-subtle text-tal-secondary"}`}>{feedback}</p>}

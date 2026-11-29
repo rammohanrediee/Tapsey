@@ -122,7 +122,7 @@ export default function JobsView() {
 
   return <div className={styles.page}>
     <header className={styles.header}>
-      <div><p className={styles.eyebrow}>TAL / Opportunities</p><h1>Live roles, ready to explore.</h1><p>Browse public openings from company career boards. TAL checks the shared feed daily.</p></div>
+      <div><h1>Live roles, ready to explore.</h1><p>Browse public openings from company career boards. Tapsey checks the shared feed daily.</p></div>
       {boards.length > 0 && <button type="button" onClick={() => void scan()} disabled={busy} className={styles.scanButton}><RefreshCw size={16} aria-hidden="true" />{busy ? "Working…" : "Refresh watched"}</button>}
     </header>
     <div className={styles.body}>

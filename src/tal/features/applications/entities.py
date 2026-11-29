@@ -12,6 +12,11 @@ from tal.features.applications.models import ApplicationStatus
 class Application(Base):
     __tablename__ = "applications"
 
+    evaluation_id: Mapped[UUID | None] = mapped_column(
+        Uuid, ForeignKey("job_evaluations.id", ondelete="SET NULL"),
+        nullable=True, unique=True, index=True,
+    )
+
     user_id: Mapped[UUID] = mapped_column(
     Uuid,
     ForeignKey(

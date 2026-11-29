@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { apiFetch } from "@/lib/api";
 
-type Application = { id: string; company_name: string; role_title: string; status: string; job_url: string | null };
+type Application = { id: string; evaluation_id: string | null; company_name: string; role_title: string; status: string; job_url: string | null };
 
 export default function ApplicationsView() {
   const [items, setItems] = useState<Application[]>([]);
@@ -40,8 +41,7 @@ export default function ApplicationsView() {
 
   return (
     <div className="mx-auto w-full max-w-5xl px-4 py-8 text-tal-ink sm:px-8 sm:py-12">
-      <p className="text-sm font-semibold text-tal-secondary">TAL / Applications</p>
-      <h1 className="mt-3 text-3xl font-black tracking-tight sm:text-5xl">Your applications</h1>
+      <h1 className="text-3xl font-black tracking-tight sm:text-5xl">Your applications</h1>
       <p className="mt-3 text-sm text-tal-secondary">Keep track of the roles you have saved and applied to.</p>
       {error && <p role="alert" className="mt-6 rounded-[10px] bg-tal-red-soft px-4 py-3 text-sm text-tal-red">{error}</p>}
       {loading ? <p role="status" className="mt-8 text-tal-secondary">Loading applications…</p> : items.length === 0 ? <p className="mt-8 rounded-[14px] border border-tal-border bg-white p-6 text-tal-secondary">No applications yet.</p> : (
@@ -51,6 +51,7 @@ export default function ApplicationsView() {
               <h2 className="font-bold">{item.role_title}</h2>
               <p className="mt-1 text-sm text-tal-secondary">{item.company_name} · {item.status}</p>
               {item.job_url && <a href={item.job_url} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-sm font-semibold underline underline-offset-2">View job</a>}
+              {item.evaluation_id && <Link href={`/evaluations?selected=${item.evaluation_id}`} className="ml-3 inline-block text-sm font-semibold underline underline-offset-2">View report and CV</Link>}
             </div>
             <button type="button" onClick={() => void remove(item)} disabled={deletingId !== null} className="min-h-11 rounded-[10px] border border-tal-border px-4 text-sm font-semibold text-tal-red hover:bg-tal-red-soft disabled:cursor-wait disabled:opacity-50" aria-label={`Delete application for ${item.role_title} at ${item.company_name}`}>
               {deletingId === item.id ? "Deleting…" : "Delete"}

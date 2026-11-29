@@ -1,1 +1,1 @@
-"""TAL backend package."""
+"""Tapsey backend package."""

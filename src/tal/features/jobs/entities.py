@@ -29,6 +29,8 @@ class JobBoard(Base):
     is_catalog: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     last_scanned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_error: Mapped[str | None] = mapped_column(String(300))
+    scan_lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    scan_lease_token: Mapped[UUID | None] = mapped_column(Uuid)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
     )

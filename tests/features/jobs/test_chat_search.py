@@ -5,11 +5,35 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from tal.db.base import Base
 from tal.features.auth.entities import User
-from tal.features.jobs.chat_search import ChatSearchFilters, chat_search_jobs
+from tal.features.jobs.chat_search import ChatSearchFilters, catalog_is_stale, chat_search_jobs
 from tal.features.jobs.entities import JobBoard, JobPosting
 from tal.features.matching.fit import MIN_DESCRIPTION_CHARS
 from tal.features.resumes.entities import Resume, ResumeEvidence, ResumeTextBlock
 from tal.features.resumes.models import EvidenceStatus, EvidenceType, ResumeStatus
+
+
+@pytest.mark.asyncio
+async def test_catalog_is_stale_when_one_board_has_failed() -> None:
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+    async with sessions() as session:
+        for slug, error in (("healthy", None), ("failed", "provider unavailable")):
+            session.add(
+                JobBoard(
+                    provider="greenhouse",
+                    slug=slug,
+                    company_name=slug.title(),
+                    board_url=f"https://job-boards.greenhouse.io/{slug}",
+                    is_catalog=True,
+                    last_scanned_at=datetime.now(UTC),
+                    last_error=error,
+                )
+            )
+        await session.commit()
+        assert await catalog_is_stale(session)
+    await engine.dispose()
 
 
 @pytest.mark.asyncio

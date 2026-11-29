@@ -21,6 +21,7 @@ from tal.features.resumes.entities import Resume, ResumeEvidence, ResumeTextBloc
 from tal.features.resumes.models import EvidenceType, ResumeStatus
 from tal.features.resumes.schemas import EvidenceSourceBlock, ExtractedEvidenceCandidate
 from tal.features.resumes.storage import get_resume_storage
+from tal.features.resumes.tal_cv import TalCV
 from tal.main import app
 
 
@@ -81,6 +82,15 @@ async def test_conversation_is_owned_and_token_is_scoped(
             created = client.post("/api/v1/conversations")
             assert created.status_code == 201
             conversation_id = created.json()["id"]
+            context_url = f"/api/v1/conversations/{conversation_id}/internal/context"
+            context_headers = {
+                "X-Tal-Chat-Tool-Key": settings.chat_tool_secret.get_secret_value(),
+                "X-Tal-User-Id": str(owner.id),
+            }
+            assert client.get(context_url).status_code == 404
+            assert client.get(context_url, headers=context_headers).json() == {
+                "resume": None, "memories": [],
+            }
             assert len(client.get("/api/v1/conversations").json()) == 1
 
             token_response = client.post(
@@ -100,8 +110,9 @@ async def test_conversation_is_owned_and_token_is_scoped(
                 f"/api/v1/conversations/{conversation_id}/attachment", files=attachment
             )
             assert uploaded.status_code == 201
-            assert "Python scheduling service" in uploaded.json()["text"]
-            assert "Résumé source text" in uploaded.json()["text"]
+            resume_text = client.get(context_url, headers=context_headers).json()["resume"]["text"]
+            assert "Python scheduling service" in resume_text
+            assert "Résumé source text" in resume_text
             assert uploaded.json()["resume_id"]
             assert len(storage.uploads) == 1
             async with sessions() as session:
@@ -112,6 +123,9 @@ async def test_conversation_is_owned_and_token_is_scoped(
                 assert resume is not None and resume.status == ResumeStatus.READY
                 assert len((await session.execute(select(ResumeTextBlock))).scalars().all()) == 1
                 assert len((await session.execute(select(ResumeEvidence))).scalars().all()) == 0
+                cvs = (await session.execute(select(TalCV))).scalars().all()
+                assert len(cvs) == 1
+                assert cvs[0].content["source_blocks"][0]["text"].startswith("Built a Python")
 
             class FakeEvidenceExtractor:
                 async def extract(
@@ -141,8 +155,9 @@ async def test_conversation_is_owned_and_token_is_scoped(
                 f"/api/v1/conversations/{conversation_id}/attachment", files=attachment
             )
             assert enriched.status_code == 201
-            assert "Extracted evidence" in enriched.json()["text"]
-            assert "Built a Python scheduling service" in enriched.json()["text"]
+            resume_text = client.get(context_url, headers=context_headers).json()["resume"]["text"]
+            assert "Extracted evidence" in resume_text
+            assert "Built a Python scheduling service" in resume_text
             assert len(storage.uploads) == 1
             async with sessions() as session:
                 assert len((await session.execute(select(Resume))).scalars().all()) == 1
@@ -166,8 +181,24 @@ async def test_conversation_is_owned_and_token_is_scoped(
             assert client.post(
                 f"/api/v1/conversations/{conversation_id}/attachment", files=attachment
             ).status_code == 404
+            stranger_headers = {**context_headers, "X-Tal-User-Id": str(stranger.id)}
+            assert client.get(context_url, headers=stranger_headers).status_code == 404
 
             app.dependency_overrides[get_current_user] = current_user
+            resume_id = enriched.json()["resume_id"]
+            assert client.delete(f"/api/v1/resumes/{resume_id}").status_code == 204
+            assert client.get(context_url, headers=context_headers).json()["resume"] is None
+            async with sessions() as session:
+                user = await session.get(User, owner.id)
+                assert user is not None
+                user.is_active = False
+                await session.commit()
+            assert client.get(context_url, headers=context_headers).status_code == 404
+            async with sessions() as session:
+                user = await session.get(User, owner.id)
+                assert user is not None
+                user.is_active = True
+                await session.commit()
             assert client.delete(f"/api/v1/conversations/{conversation_id}").status_code == 204
             assert storage.uploads == {}
             async with sessions() as session:
@@ -176,6 +207,7 @@ async def test_conversation_is_owned_and_token_is_scoped(
             assert client.post(
                 f"/api/v1/conversations/{conversation_id}/connection-token"
             ).status_code == 404
+            assert client.get(context_url, headers=context_headers).status_code == 404
     finally:
         app.dependency_overrides.clear()
         await engine.dispose()

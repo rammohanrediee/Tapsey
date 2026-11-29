@@ -15,6 +15,7 @@ class ApplicationCreate(BaseModel):
 
 class ApplicationRead(BaseModel):
     id:UUID
+    evaluation_id: UUID | None = None
     role_title:str
     company_name:str
     status:ApplicationStatus

@@ -17,9 +17,24 @@ build/
 
 # Local development metadata
 CLAUDE.md
-.agents/
+.agents/*
+!.agents/skills/
+.agents/skills/*
+!.agents/skills/add-job-provider/
+!.agents/skills/database-migration/
+!.agents/skills/discover-company-boards/
+!.agents/skills/deliver-tapsey-changes/
+!.agents/skills/implement-career-workflow/
+!.agents/skills/review-tapsey/
+!.agents/skills/verify-job-ingestion/
+!.agents/skills/verify-tapsey/
+!.agents/skills/verify-tapsey-browser/
 .codex/
 .tal-data/
 .neon
 node_modules/
 .env.local
+.dev.vars
+.dev.vars.*
+.wrangler/
+wrangler.local.jsonc

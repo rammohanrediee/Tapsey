@@ -4,6 +4,8 @@ import time
 from dataclasses import dataclass
 from typing import Literal
 
+from redis.asyncio import Redis
+
 from tal.core.config import get_settings
 
 logger = logging.getLogger(__name__)
@@ -39,15 +41,13 @@ def _memory_retry_after(key: str, window_seconds: int) -> int:
     return max(1, int(window.reset_at - time.monotonic()))
 
 
-_redis_client = None
+_redis_client: Redis | None = None
 
 
-def _get_redis():
+def _get_redis() -> Redis:
     global _redis_client
     if _redis_client is None:
-        import redis.asyncio as redis
-
-        _redis_client = redis.from_url(
+        _redis_client = Redis.from_url(
             get_settings().redis_url,
             encoding="utf-8",
             decode_responses=True,
@@ -84,7 +84,7 @@ async def increment_rate_limit_counter(key: str) -> tuple[int, int]:
         count = await _redis_increment(full_key, window)
         retry_after = await _redis_retry_after(full_key)
         return count, retry_after
-    except Exception as error:
+    except Exception:
         logger.exception("Auth rate limit Redis error for key %s", key)
         if settings.app_env == "production":
             raise

@@ -3,7 +3,7 @@ import "./globals.css";
 import { Providers } from "./providers";
 
 export const metadata: Metadata = {
-  title: "TAL | Evidence-led career copilot",
+  title: "Tapsey",
   description:
     "A career workspace grounded in your résumé, preferences, and applications.",
 };

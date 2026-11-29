@@ -1,6 +1,6 @@
 # Issue tracker: GitHub
 
-TAL issues and specs live in rammohanrediee/TAL GitHub Issues. Use `gh` from this repository to create, read, list, label, comment on, and close issues.
+Tapsey issues and specs live in rammohanrediee/TAL GitHub Issues. Use `gh` from this repository to create, read, list, label, comment on, and close issues.
 
 PRs as a request surface: no.
 

@@ -1,8 +1,8 @@
-# TAL System Architecture
+# Tapsey System Architecture
 
 ## Purpose and status
 
-This document defines TAL's technical boundaries and target architecture. It complements
+This document defines Tapsey's technical boundaries and target architecture. It complements
 `PROJECT_BLUEPRINT.md`, which defines product behavior and delivery stages.
 
 Labels used below:
@@ -13,7 +13,7 @@ Labels used below:
 
 ## Architectural style
 
-TAL is a modular monolith with independently testable feature modules. FastAPI owns the
+Tapsey is a modular monolith with independently testable feature modules. FastAPI owns the
 HTTP, authentication, authorization, and mutation boundaries. PostgreSQL is the product
 system of record. Redis and Celery execute asynchronous work. Private source documents
 live in S3-compatible object storage.
@@ -83,7 +83,7 @@ and exports are private user data.
 - The browser uses `Secure`, `HttpOnly`, `SameSite=Lax` cookies in production.
 - Cookie security is environment-aware so local HTTP development works.
 - State-changing cookie-authenticated requests require CSRF protection.
-- OAuth callbacks create the TAL session and redirect to an allowlisted frontend URL;
+- OAuth callbacks create the Tapsey session and redirect to an allowlisted frontend URL;
   access tokens are not placed in query strings.
 - CORS uses an explicit environment-specific origin allowlist and credentials are enabled
   only for those origins.

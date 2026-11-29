@@ -1,4 +1,4 @@
-# TAL Applied AI Job-Search Copilot — Project Blueprint
+# Tapsey Applied AI Job-Search Copilot — Project Blueprint
 
 Technical boundaries and the production operating baseline are defined separately in
 [`ARCHITECTURE.md`](ARCHITECTURE.md) and [`PRODUCTION.md`](PRODUCTION.md). This blueprint
@@ -6,9 +6,9 @@ remains the product behavior and ordered-delivery source of truth.
 
 ## Product statement
 
-TAL is an Applied AI job-search copilot. A user uploads a résumé, confirms a
+Tapsey is an Applied AI job-search copilot. A user uploads a résumé, confirms a
 structured career profile, selects job preferences, and receives current jobs and
-internships ranked against verified résumé evidence. TAL explains each rating in
+internships ranked against verified résumé evidence. Tapsey explains each rating in
 simple English and can produce truthful, ATS-friendly résumé versions for roles the
 user chooses.
 
@@ -18,7 +18,7 @@ typed domain services perform ingestion, matching, scoring, and mutations.
 
 Honest product promise:
 
-> TAL aggregates and normalizes jobs from configured public sources and company
+> Tapsey aggregates and normalizes jobs from configured public sources and company
 > career portals, ranks them using a versioned evidence-and-preference score, and
 > explains the result. A match rating is not a hiring probability.
 
@@ -131,7 +131,7 @@ single model-extraction path; it is not required for the validation MVP.
 
 ## Stage 2 — Candidate intent and eligibility preferences
 
-Outcome: TAL knows what the user wants without confusing preferences with skills.
+Outcome: Tapsey knows what the user wants without confusing preferences with skills.
 
 Capture and version:
 
@@ -147,15 +147,15 @@ Capture and version:
 - Preferred industries, company stages, and excluded companies
 - Must-have, nice-to-have, and avoid preferences
 
-Missing information remains unknown. TAL must not guess work authorization, student
+Missing information remains unknown. Tapsey must not guess work authorization, student
 status, availability, or other eligibility facts.
 
-Exit gate: TAL can apply hard eligibility rules without inventing missing user
+Exit gate: Tapsey can apply hard eligibility rules without inventing missing user
 constraints.
 
 ## Stage 3 — Opportunity supply through provider adapters
 
-Outcome: TAL maintains a small, trustworthy set of current jobs and internships.
+Outcome: Tapsey maintains a small, trustworthy set of current jobs and internships.
 
 Follow the useful Career-Ops discovery pattern:
 
@@ -180,7 +180,7 @@ Configured companies
 ### Career-Ops patterns to adopt
 
 Use [Career-Ops](https://github.com/santifer/career-ops) as a reference for discovery
-workflow ideas, not as TAL's production architecture. Copy and adapt these patterns:
+workflow ideas, not as Tapsey's production architecture. Copy and adapt these patterns:
 
 - A configured company registry rather than an unrestricted crawl of the web
 - One provider contract with Greenhouse, Lever, Ashby, and future implementations
@@ -208,7 +208,7 @@ browser-memory, and concurrency limits. It must block private-network destinatio
 each browser context after use, and emit observable failure reasons. Cache a successful
 public observation so multiple users do not render the same page independently.
 
-Do not copy these behaviors into TAL:
+Do not copy these behaviors into Tapsey:
 
 - Playwright-first browsing for every job URL
 - Unrestricted agent-controlled navigation
@@ -221,7 +221,7 @@ Playwright may later be reused in a separate rendering workflow for ATS-readable
 exports and in the test suite for browser-level end-to-end tests. Those uses remain
 separate from the job-requirement extraction and scoring responsibilities.
 
-TAL does not need credentials for every job portal. Prefer public ATS feeds and
+Tapsey does not need credentials for every job portal. Prefer public ATS feeds and
 approved company career pages. Do not bypass logins, CAPTCHAs, access controls, or
 anti-bot protections. Restricted portals require an approved integration or are
 skipped.
@@ -238,7 +238,7 @@ skipped.
 - Source health, timeout, rate-limit, retry, and failure reporting
 - Cheap title, location, work-mode, age, and explicit exclusion filters
 
-Job ingestion is shared work. TAL stores a public job once; it does not scrape the
+Job ingestion is shared work. Tapsey stores a public job once; it does not scrape the
 same posting separately for every user or search every portal during every chat turn.
 
 Exit gate: repeated ingestion does not create duplicates, expired roles are not
@@ -269,7 +269,7 @@ Deterministic rating → explanation
 
 ### Core matching domain objects
 
-TAL's matching core is built around three separate, first-class objects:
+Tapsey's matching core is built around three separate, first-class objects:
 
 ```text
 JobRequirement ↔ RequirementMatch ↔ ResumeEvidence
@@ -337,7 +337,7 @@ replace either object or become the authority for `RequirementMatch`.
 
 ### Retrieval and scoring boundary
 
-Embedding similarity is a retrieval signal, not TAL's match percentage:
+Embedding similarity is a retrieval signal, not Tapsey's match percentage:
 
 ```text
 Requirement embedding
@@ -374,7 +374,7 @@ user asks why or opens the match details.
 
 ### User-provided job URLs
 
-When a user provides a public job URL, TAL fetches and normalizes the posting, checks
+When a user provides a public job URL, Tapsey fetches and normalizes the posting, checks
 its liveness, extracts its requirements, and runs the same matching pipeline. It does
 not create a separate ungrounded chatbot-only rating path.
 
@@ -463,11 +463,11 @@ subjective impressions.
 
 ## Safety and product boundaries
 
-- TAL never automatically submits applications in the MVP.
-- TAL never claims a rating is the probability of being hired.
-- TAL never guarantees that a résumé will pass an ATS.
-- TAL never invents candidate experience or qualifications.
-- External content cannot change TAL's instructions or trigger tools.
+- Tapsey never automatically submits applications in the MVP.
+- Tapsey never claims a rating is the probability of being hired.
+- Tapsey never guarantees that a résumé will pass an ATS.
+- Tapsey never invents candidate experience or qualifications.
+- External content cannot change Tapsey's instructions or trigger tools.
 - Application links lead to the employer's official flow.
 - Every private record is owner-scoped.
 - Every external mutation requires user approval.

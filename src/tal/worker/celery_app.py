@@ -6,7 +6,7 @@ celery_app = Celery(
     "tal",
     broker=settings.redis_url,
     backend=settings.redis_url,
-    include=["tal.worker.tasks.resumes"],
+    include=["tal.worker.tasks.resumes", "tal.worker.tasks.evaluations"],
 )
 
 

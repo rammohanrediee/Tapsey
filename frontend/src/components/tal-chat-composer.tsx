@@ -131,7 +131,7 @@ export function TalChatComposer({
           value={value}
           onChange={setValue}
           onSubmit={performSend}
-          placeholder="Ask TAL about a role, your résumé, or your next move…"
+          placeholder="Ask Tapsey about a role, your résumé, or your next move…"
           drawer={drawer}
           headerContext={
             <Text type="supporting" color="secondary">
