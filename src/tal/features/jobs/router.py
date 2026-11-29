@@ -10,8 +10,8 @@ from tal.db.session import get_db_session
 from tal.features.auth.dependencies import get_current_user
 from tal.features.auth.entities import User
 from tal.features.jobs import service
-from tal.features.jobs.entities import JobBoard, JobScan
 from tal.features.jobs.chat_search import ChatSearchFilters, chat_search_jobs
+from tal.features.jobs.entities import JobBoard, JobScan
 from tal.features.jobs.schemas import (
     BoardRead,
     ChatSearchRequest,
