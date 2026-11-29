@@ -5,6 +5,8 @@ from fastapi.security import OAuth2PasswordRequestForm
 
 from tal.core.rate_limit import AuthRateScope, increment_rate_limit_counter, rate_limit_for_scope
 from tal.features.auth.errors import AuthRateLimitedError
+
+
 def client_ip(request: Request) -> str:
     cf_ip = request.headers.get("cf-connecting-ip")
     if cf_ip:

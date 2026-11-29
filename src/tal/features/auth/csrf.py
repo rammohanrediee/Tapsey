@@ -1,5 +1,5 @@
 import secrets
-from typing import Final
+from typing import Final, Literal, TypedDict
 
 from fastapi import Request, Response
 
@@ -25,7 +25,13 @@ def generate_csrf_token() -> str:
     return secrets.token_urlsafe(32)
 
 
-def _cookie_params() -> dict[str, object]:
+class CookieParams(TypedDict):
+    path: str
+    samesite: Literal["lax"]
+    secure: bool
+
+
+def _cookie_params() -> CookieParams:
     secure = settings.app_env == "production"
     return {
         "path": "/",

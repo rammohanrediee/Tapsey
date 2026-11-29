@@ -48,22 +48,22 @@ def analyze_job(
     requirements: list[dict[str, object]] = []
     reviewed = [item for item in evidence if item.status.value in {"confirmed", "corrected"}]
     for skill in SKILLS_V1_ENTRIES:
-        terms = (skill.name, *skill.aliases)
-        if not any(_find_term(description, term) for term in terms):
+        skill_terms = (skill.name, *skill.aliases)
+        if not any(_find_term(description, term) for term in skill_terms):
             continue
         match = next(
             (
                 item
                 for item in reviewed
                 if item.canonical_skill_key == skill.key
-                or any(_find_term(item.source_text, term) for term in terms)
+                or any(_find_term(item.source_text, term) for term in skill_terms)
             ),
             None,
         )
         requirements.append(
             {
                 "requirement": skill.name,
-                "job_quote": _job_quote(description, terms),
+                "job_quote": _job_quote(description, skill_terms),
                 "state": "direct" if match else "unverified",
                 "evidence_id": str(match.id) if match else None,
                 "source_quote": match.source_text if match else None,
