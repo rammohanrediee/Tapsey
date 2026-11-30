@@ -1,4 +1,5 @@
 export const THEME_STORAGE_KEY = "tapsey-theme";
+const THEME_CHANGE_EVENT = "tapsey-theme-change";
 
 export const THEME_PREFERENCES = ["light", "dark", "system"] as const;
 
@@ -21,6 +22,15 @@ export function readThemePreference(): ThemePreference {
   return isThemePreference(current) ? current : "system";
 }
 
+export function subscribeThemePreference(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  window.addEventListener(THEME_CHANGE_EVENT, onChange);
+  return () => {
+    window.removeEventListener("storage", onChange);
+    window.removeEventListener(THEME_CHANGE_EVENT, onChange);
+  };
+}
+
 export function applyThemePreference(value: ThemePreference) {
   if (value === "light" || value === "dark") {
     document.documentElement.setAttribute("data-theme", value);
@@ -32,4 +42,5 @@ export function applyThemePreference(value: ThemePreference) {
   } catch {
     /* The attribute still applies for this visit. */
   }
+  window.dispatchEvent(new Event(THEME_CHANGE_EVENT));
 }

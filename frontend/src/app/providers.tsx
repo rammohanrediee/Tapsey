@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { createContext, useContext, useLayoutEffect, useState } from "react";
+import { createContext, useContext, useSyncExternalStore } from "react";
 import { Theme } from "@astryxdesign/core/theme";
 import { LinkProvider } from "@astryxdesign/core/Link";
 import { neutralTheme } from "@astryxdesign/theme-neutral/built";
-import { applyThemePreference, readThemePreference, type ThemePreference } from "@/lib/theme";
+import { applyThemePreference, readThemePreference, subscribeThemePreference, type ThemePreference } from "@/lib/theme";
 
 const ThemePreferenceContext = createContext<{
   mode: ThemePreference;
@@ -20,14 +20,14 @@ export function useThemePreference() {
 }
 
 export function Providers({ children }: { children: React.ReactNode }) {
-  const [mode, setModeState] = useState<ThemePreference>("system");
-  useLayoutEffect(() => {
-    setModeState(readThemePreference());
-  }, []);
+  const mode = useSyncExternalStore(
+    subscribeThemePreference,
+    readThemePreference,
+    () => "system" as const,
+  );
 
   function setMode(value: ThemePreference) {
     applyThemePreference(value);
-    setModeState(value);
   }
 
   return (
