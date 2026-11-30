@@ -2,7 +2,7 @@
 
 import { useAgent } from "agents/react";
 import { useAgentChat } from "@cloudflare/ai-chat/react";
-import { Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { MessageScroller, MessageScrollerButton, MessageScrollerContent, MessageScrollerItem, MessageScrollerProvider, MessageScrollerViewport } from "@/components/ui/message-scroller";
 import { Message, MessageContent } from "@/components/ui/message";
@@ -17,6 +17,8 @@ import ApplicationsView from "./applications-view";
 import MemoryView from "./memory-view";
 import JobSearchCards, { extractJobSearchFromMessageParts } from "@/components/job-search-cards";
 import { apiFetch, apiFetchWithTimeout, BOOTSTRAP_REQUEST_TIMEOUT_MS, delay, isTransientHttpStatus } from "@/lib/api";
+import { THEME_PREFERENCES } from "@/lib/theme";
+import { useThemePreference } from "@/app/providers";
 import styles from "./chat-workspace.module.css";
 
 type Conversation = { id: string; title: string; created_at: string };
@@ -111,12 +113,13 @@ function isMobileScreen() {
   return window.matchMedia("(max-width: 767px)").matches;
 }
 
-function ChatSidebar({ items, selected, section, onCreate, onSelect, onRemove, loading, error, onRetry, user, onLogout }: {
+function ChatSidebar({ items, selected, section, onCreate, onSelect, onRename, onRemove, loading, error, onRetry, user, onLogout }: {
   items: Conversation[];
   selected: string | null;
   section: "chat" | "jobs" | "applications" | "memory";
   onCreate: () => Promise<void>;
   onSelect: (id: string) => void;
+  onRename: (id: string, title: string) => Promise<void>;
   onRemove: (id: string) => Promise<void>;
   loading: boolean;
   error: boolean;
@@ -129,6 +132,7 @@ function ChatSidebar({ items, selected, section, onCreate, onSelect, onRemove, l
   const [collapsed, setCollapsed] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [accountError, setAccountError] = useState("");
+  const { mode: theme, setMode: chooseTheme } = useThemePreference();
   const shellRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!accountOpen) return;
@@ -161,6 +165,7 @@ function ChatSidebar({ items, selected, section, onCreate, onSelect, onRemove, l
           activeId={selected}
           onNewChat={() => { setMobileOpen(false); void onCreate(); }}
           onSelect={(id) => { onSelect(id); setMobileOpen(false); }}
+          onRename={(id, title) => { void onRename(id, title); }}
           onDelete={(id) => { void onRemove(id); }}
           collapsed={mobile ? false : collapsed}
           onCollapsedChange={(next) => { if (mobile) setMobileOpen(!next); else setCollapsed(next); }}
@@ -181,6 +186,37 @@ function ChatSidebar({ items, selected, section, onCreate, onSelect, onRemove, l
               <span className={styles.accountAvatar} aria-hidden="true">{name.slice(0, 2).toUpperCase()}</span>
               <div className={styles.accountIdentity}><strong>{name}</strong><span title={user.email}>{user.email}</span></div>
               <button type="button" className={styles.accountClose} aria-label="Close account menu" onClick={() => setAccountOpen(false)}><X aria-hidden="true" size={18} /></button>
+            </div>
+            <div className={styles.accountTheme}>
+              <span id="account-theme-label" className={styles.accountThemeLabel}>Theme</span>
+              <div
+                role="radiogroup"
+                aria-labelledby="account-theme-label"
+                className={styles.accountThemeOptions}
+                onKeyDown={(event) => {
+                  const current = THEME_PREFERENCES.indexOf(theme);
+                  const delta = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 0;
+                  if (!delta) return;
+                  event.preventDefault();
+                  const next = THEME_PREFERENCES[(current + delta + THEME_PREFERENCES.length) % THEME_PREFERENCES.length];
+                  chooseTheme(next);
+                  event.currentTarget.querySelector<HTMLButtonElement>(`[data-theme-option="${next}"]`)?.focus();
+                }}
+              >
+                {THEME_PREFERENCES.map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    role="radio"
+                    data-theme-option={option}
+                    aria-checked={theme === option}
+                    className={styles.accountThemeOption}
+                    onClick={() => chooseTheme(option)}
+                  >
+                    {option === "light" ? "Light" : option === "dark" ? "Dark" : "System"}
+                  </button>
+                ))}
+              </div>
             </div>
             <div className={styles.accountPopupActions}>
               <button type="button" className={styles.accountLogout} onClick={() => { void onLogout().catch(() => setAccountError("Could not log out. Try again.")); }}><LogOut aria-hidden="true" size={18} />Log out</button>
@@ -222,15 +258,20 @@ function ConnectedConversationView({
   id,
   fallbackHost,
   token,
+  title,
+  onTitle,
   onConnectionLost,
 }: {
   id: string;
   fallbackHost: string;
   token: string;
+  title: string;
+  onTitle: (conversation: Conversation) => void;
   onConnectionLost?: () => void;
 }) {
   const [connected, setConnected] = useState(false);
   const [attachment, setAttachment] = useState("");
+  const titleRequested = useRef(false);
   const agentHost = useSyncExternalStore(subscribeChatHost, () => chatAgentHost(fallbackHost), () => fallbackHost);
   const chatAuthHeaders = useMemo(
     () => ({ Authorization: `Bearer ${token}` }),
@@ -246,6 +287,20 @@ function ConnectedConversationView({
     onConnectionError: () => onConnectionLost?.(),
   });
   const { messages, sendMessage, status, error: chatError } = useAgentChat({ agent, headers: chatAuthHeaders });
+
+  useEffect(() => {
+    if (title !== "New chat" || titleRequested.current) return;
+    const first = messages.find((message) => message.role === "user");
+    const text = first && textFromMessage(first).trim().replace(/\s+/g, " ");
+    if (!text) return;
+    const nextTitle = text.split(" ").slice(0, 8).join(" ").slice(0, 120).replace(/[.!?,;:]+$/, "");
+    titleRequested.current = true;
+    void conversations(`/${id}/title`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: nextTitle, only_if_new: true }),
+    }).then((updated: Conversation) => onTitle(updated)).catch(() => undefined);
+  }, [id, messages, onTitle, title]);
 
   useEffect(() => {
     if (!connected || status !== "ready") return;
@@ -370,10 +425,14 @@ function ConnectedConversationView({
 function ConversationView({
   id,
   host,
+  title,
+  onTitle,
   onSessionLost,
 }: {
   id: string;
   host: string;
+  title: string;
+  onTitle: (conversation: Conversation) => void;
   onSessionLost?: () => void;
 }) {
   const [token, setToken] = useState<string | null>(null);
@@ -417,6 +476,8 @@ function ConversationView({
         id={id}
         fallbackHost={host}
         token={token}
+        title={title}
+        onTitle={onTitle}
         onConnectionLost={() => {
           setToken(null);
           setFailed(true);
@@ -498,6 +559,10 @@ export default function ChatWorkspace({ host, section = "chat" }: { host: string
     () => null,
   );
   const activeConversation = selected ?? urlConversation;
+  const handleSessionLost = useCallback(() => {
+    setUser(null);
+    setAuthState("signed-out");
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -633,6 +698,20 @@ export default function ChatWorkspace({ host, section = "chat" }: { host: string
 
   async function create() { await start(); }
 
+  async function rename(id: string, title: string) {
+    try {
+      const updated = await conversations(`/${id}/title`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title }),
+      }) as Conversation;
+      setItems((current) => current.map((item) => item.id === id ? updated : item));
+      setError("");
+    } catch {
+      setError("Could not rename the chat. Try again.");
+    }
+  }
+
   async function remove(id: string) {
     try {
       await conversations(`/${id}`, { method: "DELETE" });
@@ -680,7 +759,7 @@ export default function ChatWorkspace({ host, section = "chat" }: { host: string
   return (
     <TooltipProvider>
     <div className={styles.workspace}>
-      <ChatSidebar items={items} selected={activeConversation} section={section} onCreate={create} onSelect={(id) => { if (section !== "chat") window.location.assign(`/chat?conversation=${id}`); else setSelected(id); }} onRemove={remove} loading={loading} error={sidebarError} onRetry={() => { void loadConversations(); }} user={user} onLogout={logout} />
+      <ChatSidebar items={items} selected={activeConversation} section={section} onCreate={create} onSelect={(id) => { if (section !== "chat") window.location.assign(`/chat?conversation=${id}`); else setSelected(id); }} onRename={rename} onRemove={remove} loading={loading} error={sidebarError} onRetry={() => { void loadConversations(); }} user={user} onLogout={logout} />
       <main className={styles.main}>
         <div className={styles.topBar}>
           <span>{section === "jobs" ? "Jobs" : section === "applications" ? "Applications" : section === "memory" ? "Memory" : "Chat"}</span>
@@ -692,10 +771,9 @@ export default function ChatWorkspace({ host, section = "chat" }: { host: string
             key={activeConversation}
             id={activeConversation}
             host={host}
-            onSessionLost={() => {
-              setUser(null);
-              setAuthState("signed-out");
-            }}
+            title={items.find((item) => item.id === activeConversation)?.title ?? "New chat"}
+            onTitle={(updated) => setItems((current) => current.map((item) => item.id === updated.id ? updated : item))}
+            onSessionLost={handleSessionLost}
           />
         ) : (
           <StartConversationView user={user} onStart={start} />

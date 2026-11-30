@@ -805,7 +805,7 @@ function RenameField({
       data-slot="thread-rename"
       aria-label="Chat title"
       value={value}
-      maxLength={200}
+      maxLength={120}
       onChange={(event) => setValue(event.target.value)}
       onCompositionStart={() => {
         composing.current = true

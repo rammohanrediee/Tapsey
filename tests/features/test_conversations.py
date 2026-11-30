@@ -82,6 +82,28 @@ async def test_conversation_is_owned_and_token_is_scoped(
             created = client.post("/api/v1/conversations")
             assert created.status_code == 201
             conversation_id = created.json()["id"]
+            titled = client.patch(
+                f"/api/v1/conversations/{conversation_id}/title",
+                json={"title": "  Find   Python jobs  ", "only_if_new": True},
+            )
+            assert titled.status_code == 200
+            assert titled.json()["title"] == "Find Python jobs"
+            assert client.get("/api/v1/conversations").json()[0]["title"] == "Find Python jobs"
+            assert client.patch(
+                f"/api/v1/conversations/{conversation_id}/title",
+                json={"title": "Different title", "only_if_new": True},
+            ).json()["title"] == "Find Python jobs"
+            renamed = client.patch(
+                f"/api/v1/conversations/{conversation_id}/title",
+                json={"title": "My job search"},
+            )
+            assert renamed.status_code == 200
+            assert renamed.json()["title"] == "My job search"
+            assert client.patch(
+                f"/api/v1/conversations/{conversation_id}/title",
+                json={"title": "Late automatic title", "only_if_new": True},
+            ).json()["title"] == "My job search"
+            assert client.get("/api/v1/conversations").json()[0]["title"] == "My job search"
             context_url = f"/api/v1/conversations/{conversation_id}/internal/context"
             context_headers = {
                 "X-Tal-Chat-Tool-Key": settings.chat_tool_secret.get_secret_value(),
@@ -174,6 +196,10 @@ async def test_conversation_is_owned_and_token_is_scoped(
 
             app.dependency_overrides[get_current_user] = lambda: stranger
             assert client.get("/api/v1/conversations").json() == []
+            assert client.patch(
+                f"/api/v1/conversations/{conversation_id}/title",
+                json={"title": "Not mine"},
+            ).status_code == 404
             assert client.post(
                 f"/api/v1/conversations/{conversation_id}/connection-token"
             ).status_code == 404

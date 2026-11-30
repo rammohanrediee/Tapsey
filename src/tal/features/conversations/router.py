@@ -14,7 +14,11 @@ from tal.db.session import get_db_session
 from tal.features.auth.dependencies import get_current_user
 from tal.features.auth.entities import User
 from tal.features.conversations.entities import Conversation
-from tal.features.conversations.schemas import ChatConnectionToken, ConversationRead
+from tal.features.conversations.schemas import (
+    ChatConnectionToken,
+    ConversationRead,
+    ConversationTitle,
+)
 from tal.features.memory.entities import CareerMemory
 from tal.features.memory.router import MAX_APPROVED, internal_user_id
 from tal.features.resumes.entities import Resume, ResumeEvidence, ResumeTextBlock
@@ -103,6 +107,37 @@ async def list_conversations(
         .limit(100)
     )
     return list(result.scalars().all())
+
+
+@router.patch("/{conversation_id}/title", response_model=ConversationRead)
+async def set_conversation_title(
+    conversation_id: UUID,
+    payload: ConversationTitle,
+    current_user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> Conversation:
+    conversation = await owned_conversation(conversation_id, current_user.id, session)
+    if conversation.deleted_at is not None:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    title = " ".join(payload.title.split())
+    if not title:
+        raise HTTPException(status_code=422, detail="Title is required")
+    if payload.only_if_new:
+        await session.execute(
+            update(Conversation)
+            .where(
+                Conversation.id == conversation_id,
+                Conversation.user_id == current_user.id,
+                Conversation.deleted_at.is_(None),
+                Conversation.title == "New chat",
+            )
+            .values(title=title)
+        )
+    else:
+        conversation.title = title
+    await session.commit()
+    await session.refresh(conversation)
+    return conversation
 
 
 @router.get("/{conversation_id}/internal/context", include_in_schema=False)
