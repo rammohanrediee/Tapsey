@@ -1,326 +1,155 @@
 # Tapsey
 
-Tapsey is a job-search workspace designed to bring application tracking, résumé evidence,
-job discovery, and career assistance into one system.
+Tapsey is an evidence-led career workspace for finding jobs, understanding fit, managing applications, and preparing résumé-based materials. It combines a Next.js interface, a FastAPI API, and a Cloudflare chat agent. The product is under active development; the features below describe the current repository rather than a launch commitment.
 
-**Brand:** Tapsey is the product name. Existing `tal` package names, environment
-variables, routes, cookies, and database identifiers remain stable for compatibility.
+The product name is **Tapsey**. The Python package, several API and environment names, and the GitHub repository still use `tal` for compatibility.
 
-The project is being developed as a modular monolith. A FastAPI service owns the API
-and business logic, PostgreSQL stores application data, and a Next.js interface provides
-the user experience. Redis and Celery are included for future scheduled and background
-workloads.
+## What works today
 
-> **Project status:** Active development. Authentication and the initial application
-> tracker are implemented. The web interface is currently under construction.
-
-## Project documents
-
-- [`PROJECT_BLUEPRINT.md`](PROJECT_BLUEPRINT.md) — product behavior, safety boundaries, and
-  ordered delivery plan
-- [`ARCHITECTURE.md`](ARCHITECTURE.md) — system boundaries, data flows, authentication,
-  storage, workers, and applied-AI design
-- [`PRODUCTION.md`](PRODUCTION.md) — deployment, security, reliability, observability,
-  recovery, privacy, and release gates
-
-## Coding agents
-
-Start with [`AGENTS.md`](AGENTS.md) for repository guidance. Task-specific Agent Skills
-live in [`.agents/skills/`](.agents/skills/); `AGENTS.md` maps each skill to its use case.
-Agents that do not load skills automatically can read the matching `SKILL.md` directly.
-The skills describe development workflows, not runtime features or permission to deploy.
-
-For branches, commits, and pushes, follow the repository's
-[`deliver-tapsey-changes`](.agents/skills/deliver-tapsey-changes/SKILL.md) skill.
-
-## Current capabilities
-
-### Backend
-
-- Health-check endpoint
-- User registration with password hashing
-- Password authentication with JWT access tokens
-- Google OAuth authentication
-- Bearer-token and HTTP-only cookie authentication
-- Current-user and logout endpoints
-- External identity storage with duplicate-account protection
-- Application creation, listing, retrieval, and status updates
-- Owner-scoped Tapsey CV snapshots, job report cards, requested CV optimizations, and approved PDF exports
-- PostgreSQL schema management through Alembic
-- Domain-level error responses
-- Automated API, service, security, and model tests
-
-### Frontend
-
-- Next.js App Router foundation
-- Responsive login interface
-- Google sign-in entry point
-- Initial chat workspace and navigation sidebar
-- Compact message composer interface
-
-The chat interface is currently presentational and is not yet connected to a
-conversation service.
-
-## Technology stack
-
-| Area | Technologies |
+| Area | Current behavior |
 | --- | --- |
-| Backend | Python 3.12, FastAPI, Pydantic |
-| Database | PostgreSQL 16, SQLAlchemy 2, Alembic |
-| Authentication | JWT, Argon2 password hashing, Google OAuth |
-| Frontend | Next.js 16, React 19, TypeScript, Tailwind CSS 4 |
-| Background work | Redis, Celery |
-| Quality | pytest, Ruff, mypy, ESLint |
-| Local infrastructure | Docker Compose |
+| Accounts | Password registration and sign-in, Google OAuth, cookie or bearer authentication, logout, and CSRF protection for browser mutations. |
+| Career workspace | Chat conversations with titles, résumé attachments, and user-approved career memories. The chat agent can call scoped job-search and profile-summary tools. |
+| Jobs | A shared catalogue of public ATS boards, user watchlists, scheduled scans, searchable postings, and résumé-based fit details. Supported board families are Greenhouse, Lever (including EU), Ashby, and Workable. |
+| Résumés | Private upload and storage, text extraction, optional structured evidence extraction, evidence review and correction, and reusable Tapsey CV snapshots. |
+| Evaluations | Job report cards, explicit optimization requests, approval, and private PDF export. The evaluation queue uses Celery and Redis. |
+| Applications | Owner-scoped application records and status tracking. |
+
+Tapsey does not submit applications on a user's behalf. Career memories provide chat context; reviewed résumé evidence is the source for fit and CV claims.
 
 ## Architecture
 
+Tapsey uses a modular FastAPI backend with PostgreSQL as the system of record. The Next.js App Router provides the browser UI. A Cloudflare Worker fronts the production API container and hosts a per-conversation chat agent in a Durable Object. Redis and Celery handle evaluation and optional résumé evidence work; private documents and generated PDFs use R2-compatible object storage.
+
 ```mermaid
 flowchart LR
-    UI["Next.js Web Interface"] --> API["FastAPI REST API"]
-    API --> AUTH["Authentication"]
-    API --> TRACKER["Application Tracker"]
-    AUTH --> DB["PostgreSQL"]
-    TRACKER --> DB
-    AUTH --> GOOGLE["Google OAuth"]
-    API -. "planned background work" .-> QUEUE["Redis and Celery"]
+    Browser[Browser] --> Web[Next.js frontend]
+    Web -->|/backend/api/v1| Edge[Cloudflare Worker]
+    Browser -->|/agents WebSocket| Edge
+    Edge --> Chat[Chat Durable Object]
+    Chat --> AI[Workers AI]
+    Chat -->|scoped internal API calls| API[FastAPI]
+    Edge --> Container[API container]
+    Container --> API
+    API --> DB[(PostgreSQL)]
+    API --> Files[(Private R2 storage)]
+    API --> Queue[(Redis)]
+    Queue --> Jobs[Celery worker]
+    Jobs --> DB
+    Edge -->|scheduled scan| API
+    API --> ATS[Public ATS feeds]
 ```
 
-Feature modules are kept independent inside the backend so they can evolve without
-introducing unnecessary service boundaries.
+In local development, Next.js can proxy `/backend/*` directly to the FastAPI server. The chat Worker runs separately and connects to that local API. In production, Vercel serves Next.js, while the Cloudflare Worker routes API traffic to the container. Live chat WebSockets connect to the Worker host.
 
-## API endpoints
+### Backend boundaries
 
-All API routes use the `/api/v1` prefix.
+- `src/tal/api/` assembles the `/api/v1` routes and health endpoint.
+- `src/tal/features/` separates authentication, applications, conversations, jobs, memory, résumés, evaluations, matching, and skill normalization.
+- `src/tal/db/` owns SQLAlchemy sessions; `migrations/` contains Alembic revisions.
+- `src/tal/worker/` defines Celery tasks for evaluations and résumé processing.
+- `cloudflare/worker.ts` contains the chat agent, production container routing, and scheduled job scan trigger.
 
-| Method | Endpoint | Purpose |
-| --- | --- | --- |
-| `GET` | `/health` | Check API availability |
-| `POST` | `/auth/register` | Create a password-based account |
-| `POST` | `/auth/token` | Issue a JWT access token |
-| `GET` | `/auth/me` | Return the authenticated user |
-| `GET` | `/auth/google/login` | Start Google OAuth authentication |
-| `GET` | `/auth/google/callback` | Complete Google OAuth authentication |
-| `POST` | `/auth/logout` | Clear the authentication cookie |
-| `POST` | `/applications/` | Create an application |
-| `GET` | `/applications/` | List applications |
-| `GET` | `/applications/{application_id}` | Retrieve an application |
-| `PATCH` | `/applications/{application_id}/status` | Update application status |
-| `GET` | `/resumes/` | List the current user's résumés |
-| `PATCH` | `/resumes/evidence/{evidence_id}/review` | Confirm or reject a source-backed claim |
-| `POST` | `/evaluations/` | Save a job and queue its evaluation (`Idempotency-Key` required) |
-| `GET` | `/evaluations/` | List saved job evaluations |
-| `GET` | `/evaluations/{id}` | Read status, report card, and CV draft |
-| `POST` | `/evaluations/{id}/retry` | Retry after evidence review or a failed run |
-| `GET` | `/tal-cvs/` | Read saved, reusable Tapsey CV snapshots |
-| `POST` | `/evaluations/{id}/optimize` | Use the saved Tapsey CV and report to draft job-specific changes |
-| `POST` | `/evaluations/{id}/approve` | Approve an optimized draft and create its private PDF |
-| `GET` | `/evaluations/{id}/cv.pdf` | Download an approved PDF |
-| `GET` | `/memories?status=pending` | Review suggested career facts |
-| `GET` | `/memories` | List approved career facts |
-| `POST` | `/memories/{id}/approve` | Approve or edit a suggested fact |
-| `PATCH` | `/memories/{id}` | Edit an approved fact |
-| `DELETE` | `/memories/{id}` | Dismiss a suggestion or delete a fact |
+Private records are queried through the authenticated user's ownership boundary. Shared job postings are collected independently of individual searches. Chat tools call narrow API endpoints; they do not receive direct database or storage access.
 
-Tapsey proposes short career facts from new chat messages. A suggestion does not carry
-into future chats until the user approves it. Users can review, edit, and delete facts
-at `/memory`. Approved facts provide chat context only; job scores and Tapsey CVs continue
-to use reviewed résumé evidence. Existing chats are not mined for memory.
-
-The job workflow is at `/evaluations`. Configure an evidence provider so résumé upload
-produces claims to review, run Redis and a Celery worker with
-`uv run celery -A tal.worker.celery_app:celery_app worker --loglevel=info`, and apply
-`uv run alembic upgrade head`. The first report policy scores coverage of recognized
-job skills against reviewed source evidence. Other requirements and eligibility remain
-explicitly unknown. URL fetching accepts public HTTPS pages without redirects; a pasted
-description is used when a URL cannot be read. Generated PDFs contain reviewed source
-excerpts followed by the complete source résumé text; they preserve the original document
-and do not add claims. Upload and evidence review save job-independent Tapsey CV versions.
-Each job has its own report card; optimization runs only after the user requests it.
-
-## Shared job catalogue
-
-The catalogue is stored in PostgreSQL `job_boards` and `job_postings`, independently of
-individual searches. Greenhouse, Lever, Lever EU, Ashby, and Workable public boards are
-supported. The Cloudflare cron runs every 15 minutes; each invocation scans at most five
-due boards. Successful boards are due again after six hours, and failed boards after one
-hour. A complete feed must leave a posting unseen for 48 hours before closing it.
-
-Curators can add boards without changing the collector. Create a CSV with
-`company_name,board_url` columns, apply migrations, then run
-`python -m tal.features.jobs.catalog your-boards.csv` in the intended environment.
-The import probes each allowed public ATS feed before promoting it to the shared catalogue;
-the scheduler collects its postings on a later tick. The same registration service can
-accept validated discovery candidates in a future automated discovery stage.
-
-Interactive OpenAPI documentation is available at `/docs` while the backend is
-running.
-
-## Project structure
+## Repository map
 
 ```text
-TAL/
-├── frontend/                 # Next.js web application
-├── migrations/               # Alembic database migrations
-├── src/tal/
-│   ├── api/                  # API routing and health checks
-│   ├── core/                 # Configuration and shared errors
-│   ├── db/                   # SQLAlchemy base and sessions
-│   ├── features/
-│   │   ├── applications/     # Application tracking
-│   │   └── auth/             # Password and Google authentication
-│   └── worker/               # Celery configuration
-├── tests/                    # Backend automated tests
-├── compose.yaml              # PostgreSQL and Redis services
-└── pyproject.toml            # Python dependencies and tooling
+.
+├── frontend/             Next.js application and browser API client
+├── src/tal/              FastAPI application and feature modules
+├── cloudflare/           Worker, chat agent, and container routing
+├── migrations/           Alembic schema revisions
+├── tests/                Backend and worker tests
+├── scripts/              Local environment helpers
+├── compose.yaml          Local PostgreSQL and Redis
+├── wrangler.jsonc        Production Worker configuration
+├── wrangler.local.jsonc  Local chat Worker configuration
+└── .github/workflows/     Backend CI and Worker deployment
 ```
+
+The browser routes currently include `/chat`, `/jobs`, `/applications`, `/evaluations`, `/proofs`, `/memory`, and `/login`. The API serves OpenAPI documentation at `/docs` when running.
 
 ## Local development
 
 ### Prerequisites
 
-- Python 3.12 or later
-- Node.js with npm
-- Docker with Docker Compose
+- Python 3.12 or later and a virtual environment
+- Node.js and npm
+- Docker with Compose, or a reachable PostgreSQL 16 and Redis 7
 
-### 1. Clone the repository
+### 1. Install dependencies
 
 ```bash
 git clone https://github.com/rammohanrediee/TAL.git
 cd TAL
-```
-
-### 2. Create the Python environment
-
-```bash
 python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -e ".[dev]"
+cd frontend && npm ci && cd ..
 ```
 
-### 3. Configure environment variables
+The repository directory is named `TAL` by the clone command; the application is Tapsey.
+
+### 2. Configure local services
 
 ```bash
 cp .env.example .env
-```
-
-The backend requires database, JWT, OAuth, and session secrets. Google OAuth must use
-the callback URL configured by `GOOGLE_REDIRECT_URI`. Secret values must remain in the
-local `.env` file and must not be committed. Local `.env` values override the Neon
-values in `.env.local`.
-
-If you use an existing native PostgreSQL server on port 5432, run
-`python scripts/configure_local_env.py`. It asks for the database username, database
-name, and password, verifies the connection, and saves the URL to `.env` without
-printing the password. Add your real Google and R2 credentials to `.env` to use
-Google sign-in and resume storage.
-
-### 4. Start local infrastructure
-
-For the native PostgreSQL server, start Redis only:
-
-```bash
-docker compose up -d redis
-```
-
-If you use Docker for both PostgreSQL and Redis instead, stop any other server on
-port 5432 and run `docker compose up -d`.
-
-### 5. Apply database migrations
-
-```bash
+docker compose up -d
 alembic upgrade head
 ```
 
-### 6. Run the backend
+The example database URL matches the Compose PostgreSQL service on `localhost:5432`; Redis is on `localhost:6379`. Replace example secrets and provider credentials in `.env` before using integrations. If you already run PostgreSQL on port 5432, use `python scripts/configure_local_env.py` to set its connection URL and start only Redis with `docker compose up -d redis`. Do not commit `.env`.
+
+### 3. Start the API and web app
+
+In separate terminals from the repository root:
 
 ```bash
+source .venv/bin/activate
 uvicorn tal.main:app --reload
 ```
 
-The API runs at `http://127.0.0.1:8000` by default.
-
-### 7. Run the frontend
-
 ```bash
 cd frontend
-npm install
 npm run dev
 ```
 
-The web interface runs at `http://localhost:3000` by default.
+The API defaults to `http://127.0.0.1:8000`; Next.js defaults to `http://localhost:3000`. The frontend proxies `/backend/*` to the API. Basic authentication, tracking, and API routes can run without the chat Worker.
 
-## Cloudflare Worker deployment
+### 4. Enable chat and queued work when needed
 
-Production deploys use the **Deploy Cloudflare Worker** GitHub Actions workflow so the
-container image builds on GitHub-hosted runners (Docker) instead of your local machine.
+For local chat, install the root Node dependencies and run the local Worker in another terminal. Put the required Worker secrets listed in `wrangler.local.jsonc` in a local `.dev.vars` file. Start Next.js with `TAL_CHAT_URL=http://127.0.0.1:8787 npm run dev` from `frontend/` so browser chat connects to that Worker:
 
-### One-time GitHub configuration
+```bash
+npm ci
+npx wrangler dev --config wrangler.local.jsonc
+```
 
-1. Create a Cloudflare API token with at least:
-   - **Account** → **Workers Scripts** → **Edit**
-   - **Account** → **Workers Containers** → **Edit**  
-   ([Create an API token](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/))
-2. In the GitHub repository, open **Settings → Secrets and variables → Actions** and add:
-   - `CLOUDFLARE_API_TOKEN` — the token from step 1
-   - `CLOUDFLARE_ACCOUNT_ID` — your Cloudflare account ID
+For evaluation jobs and optional asynchronous résumé evidence extraction, run a Celery worker with Redis available:
 
-### Deploy
+```bash
+source .venv/bin/activate
+celery -A tal.worker.celery_app:celery_app worker --loglevel=info
+```
 
-- **Automatic:** Pushes to `main` run the workflow (after secrets are set).
-- **Manual:** **Actions → Deploy Cloudflare Worker → Run workflow**.
+Résumé parsing and source-block storage work without an AI evidence provider. Configure `EVIDENCE_PROVIDER` and its credentials only for structured evidence extraction. See [`.env.example`](.env.example) for the available providers and required settings.
 
-`wrangler deploy` updates the Worker script, bindings, and container image. It does
-**not** remove Worker secrets already configured in Cloudflare (`DATABASE_URL`,
-`JWT_SECRET_KEY`, R2 credentials, and the rest listed in `wrangler.jsonc`). Set or
-rotate those with `wrangler secret put <NAME>` or the Cloudflare dashboard, not in the
-workflow.
+## Configuration and deployment
 
-When the database host is a Neon **pooler** URL, also set `DATABASE_URL_UNPOOLED` to the
-direct (non-pooler) Postgres URL. Alembic always uses `DATABASE_URL_UNPOOLED` when set
-(DDL through the pooler fails or no-ops).
+| Component | Main configuration |
+| --- | --- |
+| FastAPI | `.env` / `.env.local`, `src/tal/core/config.py` |
+| Next.js | `TAL_API_URL` for `/backend/*`; `TAL_CHAT_URL` or `NEXT_PUBLIC_TAL_CHAT_URL` for chat |
+| Cloudflare | `wrangler.jsonc`, Worker secrets, container and Durable Object bindings |
+| Database | `DATABASE_URL`; use `DATABASE_URL_UNPOOLED` for migrations when the main URL uses a pooler |
+| Storage | R2-compatible account, bucket, endpoint, and access credentials |
 
-Cold starts no longer block on migrations: the container starts uvicorn immediately unless
-`MIGRATE_ON_START=true`. The **Deploy Cloudflare Worker** workflow runs
-`alembic upgrade head` before `wrangler deploy` using GitHub secrets `DATABASE_URL` and
-`DATABASE_URL_UNPOOLED` (add both in **Settings → Secrets and variables → Actions**).
-For local Docker or `start-api.sh`, set `MIGRATE_ON_START=true` in `.env` if you want
-migrations before the API listens.
+The **Deploy Cloudflare Worker** GitHub Actions workflow runs migrations and deploys the Worker on pushes to `main` or by manual dispatch. The frontend is a separate Vercel project with `frontend` as its root directory. The Worker workflow does not provision a Celery worker; deployments that use queued evaluations need one separately. Production secrets belong in GitHub Actions and Cloudflare, never in the repository. See [PRODUCTION.md](PRODUCTION.md) for release and operations guidance.
 
-## Vercel frontend deployment
+## Checks
 
-Import the repository into Vercel with **Root Directory set to `frontend`**.
-Set `TAL_API_URL` to the Cloudflare Worker's HTTPS origin, without a trailing
-slash, in the Vercel project environment. Set `TAL_CHAT_URL` to the same origin.
-The frontend rewrites `/backend/*` and `/agents/*` to that origin for HTTP, but
-**live chat WebSockets connect to the Worker host directly** (baked into the client
-as `NEXT_PUBLIC_TAL_CHAT_URL` from `TAL_CHAT_URL` at build time). Vercel does not
-reliably proxy WebSocket upgrades to Cloudflare. Redeploy Vercel after changing
-either URL. The FastAPI backend stays on Cloudflare and does not need a Vercel
-service or binding.
-
-Google sign-in also needs the deployed frontend URL in Cloudflare's
-`FRONTEND_URL` and the matching `/backend/api/v1/auth/google/callback` URL in
-`GOOGLE_REDIRECT_URI` and Google Cloud Console.
-
-## Résumé processing and optional AI
-
-Apply the database migrations before deploying the updated Cloudflare Worker and
-Vercel frontend. A résumé attached in chat is stored in R2, parsed into source
-blocks, and associated with its conversation by the Python backend. Standalone
-résumé uploads also parse their source blocks in the API request. These core
-paths do not require Redis, an embedding model, or an AI API token.
-
-Structured evidence extraction is optional. To run it through Workers AI, set
-`CLOUDFLARE_AI_API_TOKEN` as a Worker secret with Workers AI access; the Worker
-passes `EVIDENCE_PROVIDER=cloudflare` and the GLM model to its Python container.
-The chat response model uses the Worker's `AI` binding independently. If the
-optional evidence provider is not configured, uploaded source blocks remain
-available to Tapsey and the chat context contains their extracted text.
-
-## Quality checks
-
-Backend checks:
+From the repository root, with the Python environment active:
 
 ```bash
 pytest
@@ -328,30 +157,20 @@ ruff check .
 mypy
 ```
 
-Frontend checks:
+From `frontend/`:
 
 ```bash
-cd frontend
 npm run lint
 npm run build
 ```
 
-## Roadmap
+Backend CI runs the pytest suite on pull requests and pushes to `main`.
 
-- Associate applications with authenticated users
-- Add authorization for user-owned resources
-- Complete the application tracking interface
-- Add résumé upload, parsing, and structured evidence storage
-- Ingest and normalize jobs from approved public sources
-- Add deterministic, explainable job matching
-- Introduce scheduled discovery and reminder jobs
-- Connect the conversational interface to controlled backend tools
-- Add evidence-grounded résumé tailoring with version history
-- Expand observability, rate limiting, privacy controls, and deployment automation
+## Further reading
 
-## Product boundary
-
-Tapsey does not automatically submit job applications. The planned workflow provides
-application links, preparation assistance, tracking, and explicit user-controlled
-actions. Résumé tailoring is intended to remain evidence-grounded and must not invent
-experience or qualifications.
+- [PRODUCT.md](PRODUCT.md) — product scope and user journeys
+- [PROJECT_BLUEPRINT.md](PROJECT_BLUEPRINT.md) — delivery plan and product boundaries
+- [ARCHITECTURE.md](ARCHITECTURE.md) — detailed current and target architecture
+- [PRODUCTION.md](PRODUCTION.md) — deployment and operations
+- [DESIGN.md](DESIGN.md) — interface design direction
+- [AGENTS.md](AGENTS.md) — repository guidance for coding agents
