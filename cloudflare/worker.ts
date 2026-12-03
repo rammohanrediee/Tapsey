@@ -297,7 +297,7 @@ export class TalChatAgent extends AIChatAgent<Env> {
     ].join("\n\n");
 
     const searchJobs = tool({
-      description: "Search live job postings. Each job includes fit_score (0-5 or null), matched_skills, jd_skills_missing_from_resume, and validation_status. Cite those fields; do not invent them.",
+      description: "Search live job postings with the same filters as the Jobs page. A hiring country matches only explicit eligibility or explicit worldwide remote; unknown eligibility does not match. Each job includes fit_score (0-5 or null), matched_skills, jd_skills_missing_from_resume, and validation_status. Cite those fields; do not invent them.",
       inputSchema: z.object({
         query: z.string().optional(),
         location: z.string().optional(),
@@ -305,6 +305,39 @@ export class TalChatAgent extends AIChatAgent<Env> {
         company: z.string().optional(),
         since_days: z.number().int().min(1).max(90).optional(),
         min_fit_score: z.number().min(0).max(5).optional(),
+        search_filters: z.object({
+          query: z.string().optional(),
+          title_terms: z.array(z.string()).optional(),
+          exclude_title_terms: z.array(z.string()).optional(),
+          description_terms: z.array(z.string()).optional(),
+          exclude_description_terms: z.array(z.string()).optional(),
+          location_exclude_terms: z.array(z.string()).optional(),
+          role_categories: z.array(z.string()).optional(),
+          skills: z.array(z.string()).optional(),
+          exclude_skills: z.array(z.string()).optional(),
+          require_all_skills: z.boolean().optional(),
+          seniorities: z.array(z.string()).optional(),
+          experience_max_years: z.number().min(0).max(50).optional(),
+          countries: z.array(z.string().length(2)).optional(),
+          regions: z.array(z.string()).optional(),
+          cities: z.array(z.string()).optional(),
+          locations: z.array(z.string()).optional(),
+          work_modes: z.array(z.string()).optional(),
+          employment_types: z.array(z.string()).optional(),
+          contract_types: z.array(z.string()).optional(),
+          companies: z.array(z.string()).optional(),
+          exclude_companies: z.array(z.string()).optional(),
+          sources: z.array(z.string()).optional(),
+          salary_min: z.number().min(0).optional(),
+          salary_max: z.number().min(0).optional(),
+          salary_currency: z.string().length(3).optional(),
+          salary_period: z.string().optional(),
+          visa_sponsorship: z.boolean().optional(),
+          relocation: z.array(z.string()).optional(),
+          english_levels: z.array(z.string()).optional(),
+          posted_within_days: z.number().int().min(1).max(365).optional(),
+          new_within_days: z.number().int().min(1).max(365).optional(),
+        }).optional(),
       }),
       execute: async (input) => {
         if (!userId) return { error: "Not authenticated" };

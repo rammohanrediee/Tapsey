@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tal.features.conversations.entities import Conversation
 from tal.features.jobs import service
 from tal.features.jobs.entities import JobBoard, JobPosting
-from tal.features.jobs.schemas import JobFitRead, JobRead
+from tal.features.jobs.schemas import JobFitRead, JobRead, JobSearchFilters
 from tal.features.matching.fit import compute_fit, validate_posting
 from tal.features.matching.skills import load_user_skill_labels, resolve_resume_id
 
@@ -25,6 +25,7 @@ class ChatSearchFilters:
     since_days: int | None = None
     use_resume_skills: bool = True
     min_fit_score: float | None = None
+    search_filters: JobSearchFilters | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,6 +74,27 @@ def posting_to_job_read(posting: JobPosting, board: JobBoard) -> JobRead:
         is_live=posting.is_live,
         first_seen_at=posting.first_seen_at,
         last_verified_at=posting.last_verified_at,
+        posted_at=posting.posted_at,
+        hiring_countries=posting.hiring_countries.strip("|").split("|")
+        if posting.hiring_countries
+        else [],
+        hiring_regions=posting.hiring_regions.strip("|").split("|")
+        if posting.hiring_regions
+        else [],
+        hiring_worldwide=posting.hiring_worldwide,
+        workplace_city=posting.workplace_city,
+        workplace_country=posting.workplace_country,
+        role_category=posting.role_category,
+        seniority=posting.seniority,
+        contract_type=posting.contract_type,
+        salary_min=posting.salary_min,
+        salary_max=posting.salary_max,
+        salary_currency=posting.salary_currency,
+        salary_period=posting.salary_period,
+        visa_sponsorship=posting.visa_sponsorship,
+        relocation=posting.relocation,
+        english_level=posting.english_level,
+        experience_min_years=posting.experience_min_years,
     )
 
 
@@ -100,6 +122,7 @@ async def chat_search_jobs(
         offset=0,
         include_description_in_query=True,
         limit=CHAT_SEARCH_LIMIT * 3,
+        search=filters.search_filters,
     )
 
     now = datetime.now(UTC)

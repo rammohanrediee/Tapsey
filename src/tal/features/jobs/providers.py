@@ -1,13 +1,17 @@
 """Public, no-auth ATS job feeds. Board URLs are validated before any HTTP call."""
 
 import asyncio
+import hashlib
 import json
 import re
 import zlib
 from dataclasses import dataclass
+from datetime import datetime
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+from tal.features.jobs.metadata import explicit_country_code, posting_date, text_metadata
 
 MAX_RESPONSE_BYTES = 4 * 1024 * 1024
 BOARD_SLUG = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,159}$")
@@ -30,6 +34,23 @@ class FoundJob:
     description: str | None
     job_url: str
     apply_url: str
+    posted_at: datetime | None = None
+    hiring_countries: tuple[str, ...] = ()
+    hiring_regions: tuple[str, ...] = ()
+    hiring_worldwide: bool = False
+    workplace_city: str | None = None
+    workplace_country: str | None = None
+    role_category: str | None = None
+    seniority: str | None = None
+    contract_type: str | None = None
+    salary_min: float | None = None
+    salary_max: float | None = None
+    salary_currency: str | None = None
+    salary_period: str | None = None
+    visa_sponsorship: bool | None = None
+    relocation: str | None = None
+    english_level: str | None = None
+    experience_min_years: float | None = None
 
 
 @dataclass(frozen=True)
@@ -76,12 +97,46 @@ def parse_board_url(value: str) -> BoardSource:
         provider = "ashby"
     elif host == "apply.workable.com" and len(parts) == 1:
         provider = "workable"
+    elif host in {"careers.smartrecruiters.com", "jobs.smartrecruiters.com"} and len(parts) == 1:
+        provider = "smartrecruiters"
+    elif host.endswith(".recruitee.com") and host.count(".") == 2 and not parts:
+        provider = "recruitee"
+        parts = [host.split(".")[0]]
+    elif host.endswith(".applytojob.com") and host.count(".") == 2 and parts in ([], ["apply"]):
+        provider = "jazzhr"
+        parts = [host.split(".")[0]]
+    elif host.endswith(".icims.com") and host.count(".") >= 2 and parts in ([], ["jobs", "search"]):
+        provider = "icims"
+        parts = [host.removesuffix(".icims.com").replace(".", "-")]
+    elif host == "jobs.jobvite.com" and len(parts) == 1:
+        provider = "jobvite"
+    elif (
+        re.fullmatch(r"[a-z0-9-]+\.wd[a-z0-9-]+\.myworkdayjobs\.com", host) and len(parts) in {1, 2}
+    ) or (
+        re.fullmatch(r"[a-z0-9-]+\.myworkdaysite\.com", host)
+        and len(parts) == 3
+        and parts[0] == "recruiting"
+    ):
+        provider = "workday"
+        parts = [hashlib.sha256(f"{host}/{parsed.path.strip('/')}".encode()).hexdigest()[:32]]
     else:
         raise ValueError("That board is not supported yet")
+    if provider in {"workday", "icims"}:
+        raise ValueError(f"{provider} public boards cannot be verified completely yet")
     slug = parts[0]
     if not BOARD_SLUG.fullmatch(slug):
         raise ValueError("Invalid board identifier")
-    return BoardSource(provider, slug, f"https://{host}/{slug}")
+    if provider == "recruitee":
+        board_url = f"https://{host}"
+    elif provider == "jazzhr":
+        board_url = f"https://{host}/apply"
+    elif provider == "icims":
+        board_url = f"https://{host}/jobs/search"
+    elif provider == "workday":
+        board_url = f"https://{host}/{parsed.path.strip('/')}"
+    else:
+        board_url = f"https://{host}/{slug}"
+    return BoardSource(provider, slug, board_url)
 
 
 def feed_url(source: BoardSource) -> str:
@@ -95,6 +150,12 @@ def feed_url(source: BoardSource) -> str:
         return f"https://api.ashbyhq.com/posting-api/job-board/{slug}?includeCompensation=true"
     if source.provider == "workable":
         return f"https://apply.workable.com/api/v1/widget/accounts/{slug}?details=true"
+    if source.provider == "smartrecruiters":
+        return f"https://api.smartrecruiters.com/v1/companies/{slug}/postings?limit=100&offset=0&destination=PUBLIC"
+    if source.provider == "recruitee":
+        return f"https://{slug}.recruitee.com/api/feeds/offers.xml"
+    if source.provider == "jazzhr":
+        return f"https://app.jazz.co/feeds/export/jobs/{slug}"
     raise ValueError("Unsupported provider")
 
 
@@ -163,14 +224,15 @@ def normalize_jobs(source: BoardSource, data: object) -> list[FoundJob]:
             work_mode = row.get("workplaceType")
         elif source.provider == "workable":
             external_id, title = row.get("shortcode"), row.get("title")
-            location = ", ".join(
-                part
-                for part in (row.get("city"), row.get("state"), row.get("country"))
-                if isinstance(part, str) and part.strip()
-            ) or None
-            job_url = _public_url(row.get("application_url")) or _public_url(
-                row.get("shortlink")
+            location = (
+                ", ".join(
+                    part
+                    for part in (row.get("city"), row.get("state"), row.get("country"))
+                    if isinstance(part, str) and part.strip()
+                )
+                or None
             )
+            job_url = _public_url(row.get("application_url")) or _public_url(row.get("shortlink"))
             apply_url = _public_url(row.get("url")) or job_url
             description = row.get("description")
             employment_type = row.get("employment_type")
@@ -207,12 +269,27 @@ def normalize_jobs(source: BoardSource, data: object) -> list[FoundJob]:
                 description[:50_000] if isinstance(description, str) else None,
                 job_url,
                 apply_url,
+                posted_at=posting_date(row.get("publishedAt"))
+                if source.provider == "ashby"
+                else None,
+                hiring_countries=explicit_country_code(row.get("country_code"))
+                if source.provider == "workable"
+                else (),
+                workplace_city=row.get("city") if source.provider == "workable" else None,
+                workplace_country=row.get("country") if source.provider == "workable" else None,
+                **text_metadata(
+                    title.strip(), description if isinstance(description, str) else None
+                ),
             )
         )
     return jobs
 
 
 async def fetch_jobs(source: BoardSource) -> FetchedFeed:
+    if source.provider in {"smartrecruiters", "recruitee", "jazzhr", "workday", "icims", "jobvite"}:
+        from tal.features.jobs.public_feeds import fetch_public_feed
+
+        return await asyncio.to_thread(fetch_public_feed, source)
     data = await asyncio.to_thread(_fetch_json, feed_url(source))
     return FetchedFeed(
         normalize_jobs(source, data),

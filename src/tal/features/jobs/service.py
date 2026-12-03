@@ -3,11 +3,12 @@
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
-from sqlalchemy import and_, or_, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tal.features.jobs.entities import JobBoard, JobPosting, JobScan, JobWatch
 from tal.features.jobs.providers import BoardSource, fetch_jobs, parse_board_url
+from tal.features.jobs.schemas import JobSearchFilters
 
 SCAN_COOLDOWN = timedelta(minutes=5)
 SCAN_LEASE = timedelta(minutes=3)
@@ -29,6 +30,10 @@ CATALOG_BOARDS = (
     ("https://jobs.ashbyhq.com/linear", "Linear"),
     ("https://apply.workable.com/permutable", "Permutable"),
     ("https://apply.workable.com/digitals", "Digitals AI"),
+    ("https://jobs.smartrecruiters.com/SmartRecruiters", "SmartRecruiters"),
+    ("https://jobs.recruitee.com", "Tellent"),
+    ("https://foundationai.applytojob.com/apply", "Foundation AI"),
+    ("https://jobs.jobvite.com/xperi", "Xperi"),
 )
 
 
@@ -218,6 +223,27 @@ async def scan_board(session: AsyncSession, board: JobBoard, *, force: bool = Fa
             posting.location = found.location
             posting.work_mode = found.work_mode
             posting.employment_type = found.employment_type
+            posting.posted_at = found.posted_at
+            posting.hiring_countries = (
+                "|" + "|".join(found.hiring_countries) + "|" if found.hiring_countries else None
+            )
+            posting.hiring_regions = (
+                "|" + "|".join(found.hiring_regions) + "|" if found.hiring_regions else None
+            )
+            posting.hiring_worldwide = found.hiring_worldwide
+            posting.workplace_city = found.workplace_city
+            posting.workplace_country = found.workplace_country
+            posting.role_category = found.role_category
+            posting.seniority = found.seniority
+            posting.contract_type = found.contract_type
+            posting.salary_min = found.salary_min
+            posting.salary_max = found.salary_max
+            posting.salary_currency = found.salary_currency
+            posting.salary_period = found.salary_period
+            posting.visa_sponsorship = found.visa_sponsorship
+            posting.relocation = found.relocation
+            posting.english_level = found.english_level
+            posting.experience_min_years = found.experience_min_years
             posting.description = found.description
             posting.job_url = found.job_url
             posting.apply_url = found.apply_url
@@ -309,13 +335,12 @@ async def list_jobs(
     offset: int = 0,
     include_description_in_query: bool = False,
     limit: int = 51,
+    search: JobSearchFilters | None = None,
 ) -> list[tuple[JobPosting, JobBoard]]:
     statement = (
         select(JobPosting, JobBoard)
         .join(JobBoard, JobPosting.board_id == JobBoard.id)
-        .outerjoin(
-            JobWatch, and_(JobWatch.board_id == JobBoard.id, JobWatch.user_id == user_id)
-        )
+        .outerjoin(JobWatch, and_(JobWatch.board_id == JobBoard.id, JobWatch.user_id == user_id))
         .where(or_(JobBoard.is_catalog.is_(True), JobWatch.id.is_not(None)))
     )
     if live_only:
@@ -338,9 +363,174 @@ async def list_jobs(
         statement = statement.where(
             JobPosting.first_seen_at >= datetime.now(UTC) - timedelta(days=since_days)
         )
+    if search is not None:
+        if search.query:
+            statement = statement.where(
+                or_(
+                    JobPosting.title.icontains(search.query, autoescape=True),
+                    JobBoard.company_name.icontains(search.query, autoescape=True),
+                    JobPosting.description.icontains(search.query, autoescape=True),
+                )
+            )
+        for terms, column, negate in (
+            (search.title_terms, JobPosting.title, False),
+            (search.exclude_title_terms, JobPosting.title, True),
+            (search.description_terms, JobPosting.description, False),
+            (search.exclude_description_terms, JobPosting.description, True),
+            (search.location_exclude_terms, JobPosting.location, True),
+        ):
+            if terms:
+                clause = or_(*(column.icontains(term, autoescape=True) for term in terms))
+                statement = statement.where(or_(column.is_(None), ~clause) if negate else clause)
+        for values, column in (
+            (search.role_categories, JobPosting.role_category),
+            (search.seniorities, JobPosting.seniority),
+            (search.work_modes, JobPosting.work_mode),
+            (search.employment_types, JobPosting.employment_type),
+            (search.contract_types, JobPosting.contract_type),
+            (search.companies, JobBoard.company_name),
+            (search.sources, JobBoard.provider),
+            (search.relocation, JobPosting.relocation),
+            (search.english_levels, JobPosting.english_level),
+        ):
+            if values:
+                statement = statement.where(
+                    func.lower(column).in_([value.lower() for value in values])
+                )
+        if search.exclude_companies:
+            statement = statement.where(
+                ~func.lower(JobBoard.company_name).in_(
+                    [value.lower() for value in search.exclude_companies]
+                )
+            )
+        if search.countries:
+            statement = statement.where(
+                or_(
+                    JobPosting.hiring_worldwide.is_(True),
+                    *(
+                        JobPosting.hiring_countries.contains(f"|{code.upper()}|")
+                        for code in search.countries
+                    ),
+                )
+            )
+        if search.regions:
+            statement = statement.where(
+                or_(*(JobPosting.hiring_regions.contains(f"|{value}|") for value in search.regions))
+            )
+        if search.cities:
+            statement = statement.where(
+                or_(
+                    *(
+                        JobPosting.workplace_city.icontains(city, autoescape=True)
+                        for city in search.cities
+                    )
+                )
+            )
+        if search.locations:
+            statement = statement.where(
+                or_(
+                    *(
+                        JobPosting.location.icontains(place, autoescape=True)
+                        for place in search.locations
+                    )
+                )
+            )
+        if search.skills:
+            matches = [
+                or_(
+                    JobPosting.title.icontains(skill, autoescape=True),
+                    JobPosting.description.icontains(skill, autoescape=True),
+                )
+                for skill in search.skills
+            ]
+            statement = statement.where(
+                and_(*matches) if search.require_all_skills else or_(*matches)
+            )
+        for skill in search.exclude_skills:
+            statement = statement.where(
+                ~JobPosting.title.icontains(skill, autoescape=True),
+                or_(
+                    JobPosting.description.is_(None),
+                    ~JobPosting.description.icontains(skill, autoescape=True),
+                ),
+            )
+        if search.experience_max_years is not None:
+            statement = statement.where(
+                JobPosting.experience_min_years <= search.experience_max_years
+            )
+        if search.visa_sponsorship is not None:
+            statement = statement.where(JobPosting.visa_sponsorship.is_(search.visa_sponsorship))
+        if search.salary_currency:
+            statement = statement.where(
+                JobPosting.salary_currency == search.salary_currency.upper()
+            )
+        if search.salary_period:
+            statement = statement.where(JobPosting.salary_period == search.salary_period)
+        if search.salary_min is not None:
+            statement = statement.where(
+                func.coalesce(JobPosting.salary_max, JobPosting.salary_min) >= search.salary_min
+            )
+        if search.salary_max is not None:
+            statement = statement.where(JobPosting.salary_min <= search.salary_max)
+        if search.posted_within_days:
+            statement = statement.where(
+                JobPosting.posted_at
+                >= datetime.now(UTC) - timedelta(days=search.posted_within_days)
+            )
+        if search.new_within_days:
+            statement = statement.where(
+                JobPosting.first_seen_at
+                >= datetime.now(UTC) - timedelta(days=search.new_within_days)
+            )
     result = await session.execute(
         statement.order_by(JobPosting.last_seen_at.desc(), JobPosting.id)
         .offset(offset)
         .limit(limit)
     )
     return list(result.all())
+
+
+async def job_facets(session: AsyncSession, user_id: UUID) -> dict[str, list[str]]:
+    """Return only values present in public catalogue or this user's watched jobs."""
+    columns = {
+        "companies": JobBoard.company_name,
+        "sources": JobBoard.provider,
+        "role_categories": JobPosting.role_category,
+        "seniorities": JobPosting.seniority,
+        "work_modes": JobPosting.work_mode,
+        "employment_types": JobPosting.employment_type,
+        "contract_types": JobPosting.contract_type,
+        "workplace_cities": JobPosting.workplace_city,
+        "relocation": JobPosting.relocation,
+        "english_levels": JobPosting.english_level,
+        "salary_currencies": JobPosting.salary_currency,
+        "salary_periods": JobPosting.salary_period,
+        "countries": JobPosting.hiring_countries,
+        "regions": JobPosting.hiring_regions,
+    }
+    result: dict[str, list[str]] = {}
+    for name, column in columns.items():
+        values = (
+            await session.scalars(
+                select(column)
+                .distinct()
+                .select_from(JobPosting)
+                .join(JobBoard, JobPosting.board_id == JobBoard.id)
+                .outerjoin(
+                    JobWatch,
+                    and_(JobWatch.board_id == JobBoard.id, JobWatch.user_id == user_id),
+                )
+                .where(
+                    JobPosting.is_live.is_(True),
+                    or_(JobBoard.is_catalog.is_(True), JobWatch.id.is_not(None)),
+                    column.is_not(None),
+                )
+            )
+        ).all()
+        if name in {"countries", "regions"}:
+            result[name] = sorted(
+                {part for value in values if value for part in value.strip("|").split("|") if part}
+            )
+        else:
+            result[name] = sorted({value for value in values if value})
+    return result

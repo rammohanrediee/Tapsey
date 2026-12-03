@@ -10,13 +10,15 @@ from tal.db.session import get_db_session
 from tal.features.auth.dependencies import get_current_user
 from tal.features.auth.entities import User
 from tal.features.jobs import service
-from tal.features.jobs.chat_search import ChatSearchFilters, chat_search_jobs
+from tal.features.jobs.chat_search import ChatSearchFilters, chat_search_jobs, posting_to_job_read
 from tal.features.jobs.entities import JobBoard, JobScan
 from tal.features.jobs.schemas import (
     BoardRead,
     ChatSearchRequest,
     ChatSearchResponse,
     JobRead,
+    JobSearchFilters,
+    JobSearchResponse,
     ScanRead,
     WatchCreate,
 )
@@ -118,6 +120,7 @@ async def chat_search(
             since_days=payload.since_days,
             use_resume_skills=payload.use_resume_skills,
             min_fit_score=payload.min_fit_score,
+            search_filters=payload.search_filters,
         ),
     )
     await session.commit()
@@ -158,6 +161,7 @@ async def internal_chat_search(
             since_days=payload.since_days,
             use_resume_skills=payload.use_resume_skills,
             min_fit_score=payload.min_fit_score,
+            search_filters=payload.search_filters,
         ),
     )
     await session.commit()
@@ -221,21 +225,24 @@ async def jobs(
         live_only=live_only,
         offset=offset,
     )
-    return [
-        JobRead(
-            id=posting.id,
-            company_name=board.company_name,
-            provider=board.provider,
-            title=posting.title,
-            location=posting.location,
-            work_mode=posting.work_mode,
-            employment_type=posting.employment_type,
-            description=posting.description,
-            job_url=posting.job_url,
-            apply_url=posting.apply_url,
-            is_live=posting.is_live,
-            first_seen_at=posting.first_seen_at,
-            last_verified_at=posting.last_verified_at,
-        )
-        for posting, board in rows
-    ]
+    return [posting_to_job_read(posting, board) for posting, board in rows]
+
+
+@router.post("/search", response_model=JobSearchResponse)
+async def search_jobs(
+    filters: JobSearchFilters,
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> JobSearchResponse:
+    rows = await service.list_jobs(
+        session,
+        user.id,
+        search=filters,
+        offset=filters.offset,
+        limit=filters.limit + 1,
+    )
+    return JobSearchResponse(
+        jobs=[posting_to_job_read(posting, board) for posting, board in rows[: filters.limit]],
+        has_more=len(rows) > filters.limit,
+        facets=await service.job_facets(session, user.id),
+    )
