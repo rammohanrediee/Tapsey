@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 from tal.features.jobs.entities import JobPosting
-from tal.features.matching.fit import compute_fit, validate_posting
+from tal.features.matching.fit import compute_fit, taxonomy_terms_in_text, validate_posting
 
 
 def _posting(**overrides: object) -> JobPosting:
@@ -56,3 +56,9 @@ def test_compute_fit_without_skills_returns_null_score() -> None:
         validation_status="ok",
     )
     assert result.fit_score is None
+
+
+def test_taxonomy_preserves_overlapping_skills_and_word_boundaries() -> None:
+    found = taxonomy_terms_in_text("Java and JavaScript; C++ and C#")
+    assert {"Java", "JavaScript", "C++", "C#"}.issubset(found)
+    assert "JavaScript" not in taxonomy_terms_in_text("JavaScriptOnly")
