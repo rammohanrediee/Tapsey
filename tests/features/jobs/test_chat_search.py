@@ -37,6 +37,29 @@ async def test_catalog_is_stale_when_one_board_has_failed() -> None:
 
 
 @pytest.mark.asyncio
+async def test_catalog_is_stale_when_empty_and_fresh_when_scanned() -> None:
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+    async with sessions() as session:
+        assert await catalog_is_stale(session)
+        session.add(
+            JobBoard(
+                provider="greenhouse",
+                slug="fresh",
+                company_name="Fresh",
+                board_url="https://job-boards.greenhouse.io/fresh",
+                is_catalog=True,
+                last_scanned_at=datetime.now(UTC),
+            )
+        )
+        await session.commit()
+        assert not await catalog_is_stale(session)
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
 async def test_chat_search_ranks_higher_fit_first() -> None:
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
     sessions = async_sessionmaker(engine, expire_on_commit=False)

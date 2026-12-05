@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import or_, select
+from sqlalchemy import exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tal.features.conversations.entities import Conversation
@@ -39,24 +39,24 @@ class ChatSearchResult:
 
 async def catalog_is_stale(session: AsyncSession) -> bool:
     cutoff = datetime.now(UTC) - timedelta(hours=CATALOG_STALE_HOURS)
-    stale = await session.scalar(
-        select(JobBoard.id)
-        .where(
-            JobBoard.is_catalog.is_(True),
-            or_(
-                JobBoard.last_scanned_at.is_(None),
-                JobBoard.last_scanned_at < cutoff,
-                JobBoard.last_error.is_not(None),
-            ),
+    catalog_exists, stale_exists = (
+        await session.execute(
+            select(
+                exists(select(JobBoard.id).where(JobBoard.is_catalog.is_(True))),
+                exists(
+                    select(JobBoard.id).where(
+                        JobBoard.is_catalog.is_(True),
+                        or_(
+                            JobBoard.last_scanned_at.is_(None),
+                            JobBoard.last_scanned_at < cutoff,
+                            JobBoard.last_error.is_not(None),
+                        ),
+                    )
+                ),
+            )
         )
-        .limit(1)
-    )
-    if stale is not None:
-        return True
-    return (
-        await session.scalar(select(JobBoard.id).where(JobBoard.is_catalog.is_(True)).limit(1))
-        is None
-    )
+    ).one()
+    return not catalog_exists or stale_exists
 
 
 def posting_to_job_read(posting: JobPosting, board: JobBoard) -> JobRead:
@@ -105,7 +105,15 @@ async def chat_search_jobs(
     conversation_id: UUID | None,
     filters: ChatSearchFilters,
 ) -> ChatSearchResult:
-    resume_id = await resolve_resume_id(session, user_id, conversation_id=conversation_id)
+    conversation = await session.get(Conversation, conversation_id) if conversation_id else None
+    owned_conversation = (
+        conversation if conversation is not None and conversation.user_id == user_id else None
+    )
+    resume_id = (
+        owned_conversation.resume_id
+        if owned_conversation is not None and owned_conversation.resume_id is not None
+        else await resolve_resume_id(session, user_id)
+    )
     skills: tuple[str, ...] = ()
     if filters.use_resume_skills and resume_id is not None:
         skills = await load_user_skill_labels(session, user_id, resume_id=resume_id)
@@ -162,20 +170,18 @@ async def chat_search_jobs(
     ranked.sort(key=lambda item: (-item[0], -item[1].timestamp(), str(item[2].id)))
     jobs = tuple(item[2] for item in ranked[:CHAT_SEARCH_LIMIT])
 
-    if conversation_id is not None:
-        conversation = await session.get(Conversation, conversation_id)
-        if conversation is not None and conversation.user_id == user_id:
-            context = dict(conversation.search_context or {})
-            context.update(
-                {
-                    "last_query": filters.query,
-                    "last_location": filters.location,
-                    "last_work_mode": filters.work_mode,
-                    "last_company": filters.company,
-                    "updated_at": now.isoformat(),
-                }
-            )
-            conversation.search_context = context
+    if owned_conversation is not None:
+        context = dict(owned_conversation.search_context or {})
+        context.update(
+            {
+                "last_query": filters.query,
+                "last_location": filters.location,
+                "last_work_mode": filters.work_mode,
+                "last_company": filters.company,
+                "updated_at": now.isoformat(),
+            }
+        )
+        owned_conversation.search_context = context
 
     feed_stale = await catalog_is_stale(session)
     return ChatSearchResult(

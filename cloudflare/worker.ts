@@ -11,6 +11,7 @@ const PORT = 8000;
 // host Postgres through the API container's localhost, so loopback chat uses this.
 const LOCAL_DEV_API_ORIGIN = "http://127.0.0.1:8000";
 const INACTIVITY_TIMEOUT_MS = 15 * 60 * 1000;
+const CONTAINER_HEALTH_CACHE_MS = 30 * 1000;
 const CHAT_MODEL = "@cf/zai-org/glm-4.7-flash";
 // GLM-4.7-Flash writes reasoning_content before the answer. Leave it on and a
 // short greeting uses the whole token budget on hidden reasoning, so the UI
@@ -75,6 +76,10 @@ function isSmallTalk(text: string): boolean {
   if (!normalized || normalized.length > 80) return false;
   if (/\b(job|jobs|role|roles|resume|résumé|hiring|python|engineer|opening)\b/.test(normalized)) return false;
   return /^(hi|hello|hey|yo|thanks|thank you|good (morning|afternoon|evening|night))\b(?:[\s,]+(?:tal|tapsey))?[!?.\s]*$/.test(normalized);
+}
+
+function isJobSearchRequest(text: string): boolean {
+  return /\b(find|search|show|list|recommend)\b.{0,100}\b(jobs?|roles?|openings?|positions?)\b/i.test(text);
 }
 
 function extractChatToken(request: Request): string | null {
@@ -381,6 +386,7 @@ export class TalChatAgent extends AIChatAgent<Env> {
       messages: await convertToModelMessages(this.messages),
       toolCalls: "before-last-2-messages",
     });
+    const jobSearchRequest = isJobSearchRequest(incoming);
     // Greetings should not wait on job-search tools or the API container.
     if (isSmallTalk(incoming)) {
       const greeting = streamText({
@@ -400,7 +406,13 @@ export class TalChatAgent extends AIChatAgent<Env> {
         model: ai(CHAT_MODEL),
         system,
         tools: { search_jobs: searchJobs, get_profile_summary: profileSummary },
-        stopWhen: isStepCount(3),
+        stopWhen: isStepCount(jobSearchRequest ? 2 : 3),
+        prepareStep: ({ stepNumber }) => {
+          if (!jobSearchRequest) return {};
+          return stepNumber === 0
+            ? { toolChoice: { type: "tool", toolName: "search_jobs" }, activeTools: ["search_jobs"] }
+            : { toolChoice: "none", activeTools: [] };
+        },
         messages: modelMessages,
         maxOutputTokens: 800,
         providerOptions: CHAT_PROVIDER_OPTIONS,
@@ -428,13 +440,16 @@ export class TalChatAgent extends AIChatAgent<Env> {
 
 export class TalContainer extends DurableObject<Env> {
   private starting?: Promise<void>;
+  private healthyUntil = 0;
 
   async fetch(request: Request): Promise<Response> {
     try {
-      this.starting ??= this.startAndWaitForHealth().finally(() => {
-        this.starting = undefined;
-      });
-      await this.starting;
+      if (!this.ctx.container!.running || Date.now() >= this.healthyUntil) {
+        this.starting ??= this.startAndWaitForHealth().finally(() => {
+          this.starting = undefined;
+        });
+        await this.starting;
+      }
 
       const url = new URL(request.url);
       url.protocol = "http:";
@@ -443,6 +458,7 @@ export class TalContainer extends DurableObject<Env> {
       forwarded.headers.delete("host");
       return this.ctx.container!.getTcpPort(PORT).fetch(forwarded);
     } catch (error) {
+      this.healthyUntil = 0;
       console.error("Tapsey API container unavailable", error);
       return Response.json(
         { detail: "Tapsey is still starting up. Try again in a moment." },
@@ -517,6 +533,7 @@ export class TalContainer extends DurableObject<Env> {
         await response.body?.cancel();
         if (response.ok) {
           await this.ctx.storage.put("container-env-rev", envRevision);
+          this.healthyUntil = Date.now() + CONTAINER_HEALTH_CACHE_MS;
           return;
         }
       } catch {
