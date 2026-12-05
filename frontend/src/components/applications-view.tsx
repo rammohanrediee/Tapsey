@@ -44,8 +44,8 @@ export default function ApplicationsView() {
       <h1 className="text-3xl font-black tracking-tight sm:text-5xl">Your applications</h1>
       <p className="mt-3 text-sm text-tal-secondary">Keep track of the roles you have saved and applied to.</p>
       {error && <p role="alert" className="mt-6 rounded-[10px] bg-tal-red-soft px-4 py-3 text-sm text-tal-red">{error}</p>}
-      {loading ? <p role="status" className="mt-8 text-tal-secondary">Loading applications…</p> : items.length === 0 ? <p className="mt-8 rounded-[14px] border border-tal-border bg-white p-6 text-tal-secondary">No applications yet.</p> : (
-        <ul className="mt-8 divide-y divide-tal-border rounded-[14px] border border-tal-border bg-white px-5">
+      {loading ? <p role="status" className="mt-8 text-tal-secondary">Loading applications…</p> : items.length === 0 ? <p className="mt-8 rounded-[14px] border border-tal-border bg-tal-surface p-6 text-tal-secondary">No applications yet.</p> : (
+        <ul className="mt-8 divide-y divide-tal-border rounded-[14px] border border-tal-border bg-tal-surface px-5">
           {items.map((item) => <li key={item.id} className="flex flex-wrap items-center justify-between gap-4 py-5">
             <div className="min-w-0">
               <h2 className="font-bold">{item.role_title}</h2>

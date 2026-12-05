@@ -261,6 +261,7 @@ function ConnectedConversationView({
   title,
   onTitle,
   onConnectionLost,
+  onConnected,
 }: {
   id: string;
   fallbackHost: string;
@@ -268,6 +269,7 @@ function ConnectedConversationView({
   title: string;
   onTitle: (conversation: Conversation) => void;
   onConnectionLost?: () => void;
+  onConnected?: () => void;
 }) {
   const [connected, setConnected] = useState(false);
   const [attachment, setAttachment] = useState("");
@@ -282,7 +284,8 @@ function ConnectedConversationView({
     name: id,
     host: agentHost,
     query: { token },
-    onOpen: () => setConnected(true),
+    maxRetries: 2,
+    onOpen: () => { setConnected(true); onConnected?.(); },
     onClose: () => setConnected(false),
     onConnectionError: () => onConnectionLost?.(),
   });
@@ -439,13 +442,16 @@ function ConversationView({
   const [failed, setFailed] = useState(false);
   const [failureDetail, setFailureDetail] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const [tokenExpiresAt, setTokenExpiresAt] = useState<number | null>(null);
+  const refreshAttempts = useRef(0);
 
   useEffect(() => {
     let active = true;
     conversations(`/${id}/connection-token`, { method: "POST" })
-      .then((result: { token: string }) => {
+      .then((result: { token: string; expires_at: string }) => {
         if (active) {
           setToken(result.token);
+          setTokenExpiresAt(Date.parse(result.expires_at));
           setFailed(false);
           setFailureDetail("");
         }
@@ -470,18 +476,42 @@ function ConversationView({
     return () => { active = false; };
   }, [id, attempt, onSessionLost]);
 
+  useEffect(() => {
+    if (!tokenExpiresAt) return;
+    const refresh = () => {
+      if (Date.now() < tokenExpiresAt - 60_000) return;
+      setToken(null);
+      setTokenExpiresAt(null);
+      setAttempt((value) => value + 1);
+    };
+    const timer = window.setTimeout(refresh, Math.max(0, tokenExpiresAt - Date.now() - 60_000));
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [tokenExpiresAt]);
+
   if (token) return (
     <Suspense fallback={<div className={styles.startView}><div className={styles.noConversation}><h1>Loading your chat…</h1></div></div>}>
       <ConnectedConversationView
+        key={token}
         id={id}
         fallbackHost={host}
         token={token}
         title={title}
         onTitle={onTitle}
+        onConnected={() => { refreshAttempts.current = 0; }}
         onConnectionLost={() => {
           setToken(null);
-          setFailed(true);
-          setFailureDetail("The live chat link dropped. Retry to request a new connection token.");
+          setTokenExpiresAt(null);
+          if (refreshAttempts.current < 1) {
+            refreshAttempts.current += 1;
+            setAttempt((value) => value + 1);
+          } else {
+            setFailed(true);
+            setFailureDetail("The live chat link dropped. Retry to request a new connection token.");
+          }
         }}
       />
     </Suspense>
@@ -502,6 +532,7 @@ function ConversationView({
           type="button"
           className={styles.retryButton}
           onClick={() => {
+            refreshAttempts.current = 0;
             setFailed(false);
             setFailureDetail("");
             setAttempt((value) => value + 1);
