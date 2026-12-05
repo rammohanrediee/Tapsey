@@ -8,11 +8,15 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
     create_async_engine,
 )
+from starlette.responses import RedirectResponse
 
+from tal.core.config import settings
 from tal.db.base import Base
 from tal.db.session import get_db_session
+from tal.features.auth.errors import AuthRateLimitedError
 from tal.features.auth.oauth import oauth
-from tal.main import app
+from tal.features.auth.rate_limit import rate_limit_oauth
+from tal.main import app, create_app
 
 
 @pytest.fixture
@@ -125,6 +129,91 @@ class FailingGoogleClient:
     async def authorize_access_token(self, _: object) -> dict[str, object]:
         raise OAuthError(error="access_denied")
 
+
+def test_google_login_requests_form_post(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class FakeGoogleAuthorizationClient:
+        async def authorize_redirect(self, request, redirect_uri, **kwargs):
+            assert kwargs["response_mode"] == "form_post"
+            request.session["test_state"] = "synthetic"
+            return RedirectResponse("https://accounts.google.com/test")
+
+    monkeypatch.setattr(oauth, "create_client", lambda _: FakeGoogleAuthorizationClient())
+    monkeypatch.setattr(
+        settings,
+        "google_redirect_uri",
+        "http://localhost:3000/backend/api/v1/auth/google/callback",
+    )
+
+    response = client.get("/api/v1/auth/google/login", follow_redirects=False)
+
+    assert response.status_code == 307
+    assert response.headers["location"] == "https://accounts.google.com/test"
+    assert "tapsey_oauth_state=" in response.headers["set-cookie"]
+    assert response.headers["cache-control"] == "no-store"
+    assert response.headers["referrer-policy"] == "no-referrer"
+
+
+def test_google_form_post_state_cookie_is_secure_in_production(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeGoogleAuthorizationClient:
+        async def authorize_redirect(self, request, redirect_uri, **kwargs):
+            request.session["test_state"] = "synthetic"
+            return RedirectResponse("https://accounts.google.com/test")
+
+    monkeypatch.setattr(settings, "app_env", "production")
+    monkeypatch.setattr(settings, "google_redirect_uri", "https://example.com/callback")
+    monkeypatch.setattr(oauth, "create_client", lambda _: FakeGoogleAuthorizationClient())
+    production_app = create_app()
+    production_app.dependency_overrides[rate_limit_oauth] = lambda: None
+
+    with TestClient(production_app, base_url="https://example.com") as production_client:
+        response = production_client.get("/api/v1/auth/google/login", follow_redirects=False)
+
+    assert response.status_code == 307
+    assert "samesite=none" in response.headers["set-cookie"].lower()
+    assert "secure" in response.headers["set-cookie"].lower()
+
+
+def test_google_login_uses_query_mode_when_configured_for_preview(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class FakeGoogleAuthorizationClient:
+        async def authorize_redirect(self, request, redirect_uri, **kwargs):
+            assert kwargs["response_mode"] == "query"
+            request.session["test_state"] = "synthetic"
+            return RedirectResponse("https://accounts.google.com/test")
+
+    monkeypatch.setattr(settings, "google_response_mode", "query")
+    monkeypatch.setattr(settings, "google_redirect_uri", "https://example.com/callback")
+    monkeypatch.setattr(oauth, "create_client", lambda _: FakeGoogleAuthorizationClient())
+
+    response = client.get("/api/v1/auth/google/login", follow_redirects=False)
+
+    assert response.status_code == 307
+    assert "tapsey_oauth_state=" in response.headers["set-cookie"]
+
+
+def test_google_callback_accepts_form_post(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    google = FakeGoogleClient(
+        {"sub": "post-user", "email": "post@example.com", "email_verified": True}
+    )
+    monkeypatch.setattr(oauth, "create_client", lambda _: google)
+
+    response = client.post(
+        "/api/v1/auth/google/callback",
+        data={"code": "synthetic-code", "state": "synthetic-state"},
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    assert response.headers["location"] == "http://localhost:3000/chat"
+    assert "tal_access_token=" in response.headers["set-cookie"]
+
 def test_google_callback_redirects_with_tal_session_cookie(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
@@ -153,6 +242,8 @@ def test_google_callback_redirects_with_tal_session_cookie(
         callback_response.headers["location"]
         == "http://localhost:3000/chat"
     )
+    assert callback_response.headers["referrer-policy"] == "no-referrer"
+    assert callback_response.headers["cache-control"] == "no-store"
 
     set_cookie = callback_response.headers["set-cookie"].lower()
 
@@ -184,13 +275,18 @@ def test_google_callback_rejects_unverified_email(
     )
     monkeypatch.setattr(oauth, "create_client", lambda _: google)
 
-    response = client.get("/api/v1/auth/google/callback")
+    response = client.get(
+        "/api/v1/auth/google/callback?code=sensitive-code&state=sensitive-state",
+        follow_redirects=False,
+    )
 
-    assert response.status_code == 401
-    assert response.json() == {
-        "code": "invalid_credentials",
-        "message": "Invalid credentials",
-    }
+    assert response.status_code == 303
+    assert response.headers["location"] == (
+        "http://localhost:3000/backend/api/v1/auth/google/error?reason=sign_in_failed"
+    )
+    assert "sensitive" not in response.headers["location"]
+    assert response.headers["referrer-policy"] == "no-referrer"
+    assert response.headers["cache-control"] == "no-store"
 
 def test_me_accepts_access_token_cookie(client:TestClient,
                                         monkeypatch:pytest.MonkeyPatch,)->None:
@@ -276,10 +372,12 @@ def test_google_callback_rejects_existing_password_email(
     )
     monkeypatch.setattr(oauth, "create_client", lambda _: google)
 
-    response = client.get("/api/v1/auth/google/callback")
+    response = client.get("/api/v1/auth/google/callback", follow_redirects=False)
 
-    assert response.status_code == 409
-    assert response.json()["code"] == "account_link_required"
+    assert response.status_code == 303
+    assert response.headers["location"] == (
+        "http://localhost:3000/backend/api/v1/auth/google/error?reason=account_link_required"
+    )
 
 
 def test_google_callback_rejects_oauth_error(
@@ -292,10 +390,38 @@ def test_google_callback_rejects_oauth_error(
         lambda _: FailingGoogleClient(),
     )
 
-    response = client.get("/api/v1/auth/google/callback")
+    response = client.get(
+        "/api/v1/auth/google/callback?code=sensitive-code&state=sensitive-state",
+        follow_redirects=False,
+    )
 
-    assert response.status_code == 401
-    assert response.json() == {
-        "code": "invalid_credentials",
-        "message": "Invalid credentials",
-    }
+    assert response.status_code == 303
+    assert "sensitive" not in response.headers["location"]
+    assert response.headers["referrer-policy"] == "no-referrer"
+
+
+def test_google_error_page_is_clean_and_not_cached(client: TestClient) -> None:
+    response = client.get("/api/v1/auth/google/error?reason=account_link_required")
+
+    assert response.status_code == 200
+    assert "Sign in with your password first" in response.text
+    assert response.headers["cache-control"] == "no-store"
+    assert response.headers["referrer-policy"] == "no-referrer"
+    assert "default-src 'none'" in response.headers["content-security-policy"]
+
+
+def test_google_callback_rate_limit_redirects_without_code(client: TestClient) -> None:
+    async def reject_callback() -> None:
+        raise AuthRateLimitedError(retry_after_seconds=60)
+
+    app.dependency_overrides[rate_limit_oauth] = reject_callback
+    response = client.get(
+        "/api/v1/auth/google/callback?code=sensitive-code&state=sensitive-state",
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    assert response.headers["location"] == (
+        "http://localhost:3000/backend/api/v1/auth/google/error?reason=rate_limited"
+    )
+    assert "sensitive" not in response.headers["location"]

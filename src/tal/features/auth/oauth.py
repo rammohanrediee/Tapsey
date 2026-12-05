@@ -3,6 +3,7 @@ from authlib.integrations.starlette_client import OAuth  # type: ignore[import-u
 from tal.core.config import settings
 
 oauth = OAuth()
+OAUTH_STATE_COOKIE = "tapsey_oauth_state"
 
 if settings.google_client_id and settings.google_client_secret:
     oauth.register(

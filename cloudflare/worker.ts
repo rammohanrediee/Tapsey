@@ -37,6 +37,7 @@ interface Env extends Cloudflare.Env {
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
   GOOGLE_REDIRECT_URI?: string;
+  GOOGLE_RESPONSE_MODE?: string;
   CLOUDFLARE_AI_API_TOKEN?: string;
 }
 
@@ -453,14 +454,29 @@ export class TalContainer extends DurableObject<Env> {
   private async startAndWaitForHealth(): Promise<void> {
     const container = this.ctx.container!;
     const image = container.images.base;
-    // Bump when container env must be reapplied. A running container keeps its old env.
-    const envRevision = "migrate-on-start-3";
+    // Containers keep their initial environment until restarted, including rotated secrets.
+    const envValues = {
+      ...Object.fromEntries(REQUIRED_SETTINGS.map((name) => [name, this.env[name]])),
+      DATABASE_URL_UNPOOLED: this.env.DATABASE_URL_UNPOOLED,
+      GOOGLE_CLIENT_ID: this.env.GOOGLE_CLIENT_ID,
+      GOOGLE_CLIENT_SECRET: this.env.GOOGLE_CLIENT_SECRET,
+      GOOGLE_REDIRECT_URI: this.env.GOOGLE_REDIRECT_URI,
+      GOOGLE_RESPONSE_MODE: this.env.GOOGLE_RESPONSE_MODE,
+      FRONTEND_URL: this.env.FRONTEND_URL,
+      CLOUDFLARE_AI_API_TOKEN: this.env.CLOUDFLARE_AI_API_TOKEN,
+    };
+    const envDigest = await crypto.subtle.digest(
+      "SHA-256",
+      new TextEncoder().encode(JSON.stringify(envValues)),
+    );
+    const envRevision = Array.from(new Uint8Array(envDigest), (byte) => byte.toString(16).padStart(2, "0")).join("");
     const storedRevision = await this.ctx.storage.get<string>("container-env-rev");
     const running = await container.inspect();
     if (storedRevision !== envRevision && running) {
       await container.destroy();
     }
-    if (running && running.image !== "" && running.image !== image && container.running) {
+    // The preview uses default scheduling, which does not provide a named image.
+    if (image && running && running.image !== "" && running.image !== image && container.running) {
       await container.destroy();
     }
     if (!container.running) {
@@ -473,15 +489,14 @@ export class TalContainer extends DurableObject<Env> {
           APP_DEBUG: "false",
           // Single container, no Redis service. In-memory limits still apply per instance.
           AUTH_RATE_LIMIT_BACKEND: "memory",
-          ...Object.fromEntries(
-            REQUIRED_SETTINGS.map((name) => [name, this.env[name]]),
-          ),
+          ...Object.fromEntries(REQUIRED_SETTINGS.map((name) => [name, this.env[name]])),
           ...(this.env.DATABASE_URL_UNPOOLED && {
             DATABASE_URL_UNPOOLED: this.env.DATABASE_URL_UNPOOLED,
           }),
           ...(this.env.GOOGLE_CLIENT_ID && { GOOGLE_CLIENT_ID: this.env.GOOGLE_CLIENT_ID }),
           ...(this.env.GOOGLE_CLIENT_SECRET && { GOOGLE_CLIENT_SECRET: this.env.GOOGLE_CLIENT_SECRET }),
           ...(this.env.GOOGLE_REDIRECT_URI && { GOOGLE_REDIRECT_URI: this.env.GOOGLE_REDIRECT_URI }),
+          ...(this.env.GOOGLE_RESPONSE_MODE && { GOOGLE_RESPONSE_MODE: this.env.GOOGLE_RESPONSE_MODE }),
           ...(this.env.FRONTEND_URL && { FRONTEND_URL: this.env.FRONTEND_URL }),
           ...(this.env.CLOUDFLARE_AI_API_TOKEN && {
             EVIDENCE_PROVIDER: "cloudflare",

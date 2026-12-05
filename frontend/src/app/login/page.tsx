@@ -40,7 +40,7 @@ export default function LoginPage() {
       <section className="w-full max-w-md rounded-[18px] border border-tal-border bg-tal-surface p-7 shadow-lg shadow-black/5 sm:p-10">
         <h1 className="text-4xl font-black tracking-tight">Welcome back.</h1>
         <p className="mt-3 text-sm leading-6 text-tal-secondary">Sign in to see your chats and continue the conversation.</p>
-        <a href="/backend/api/v1/auth/google/login" className="mt-8 flex min-h-11 w-full items-center justify-center rounded-[10px] border border-tal-border px-4 text-sm font-bold hover:bg-tal-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tal-ink">Continue with Google</a>
+        <a href="/api/auth/google/start" className="mt-8 flex min-h-11 w-full items-center justify-center rounded-[10px] border border-tal-border px-4 text-sm font-bold hover:bg-tal-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tal-ink">Continue with Google</a>
         <div className="my-6 flex items-center gap-3 text-xs text-tal-muted"><span className="h-px flex-1 bg-tal-border" />or use email<span className="h-px flex-1 bg-tal-border" /></div>
         <form onSubmit={signIn} className="space-y-4">
           <div>

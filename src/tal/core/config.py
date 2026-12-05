@@ -36,6 +36,7 @@ class Settings(BaseSettings):
     google_client_id: SecretStr | None = None
     google_client_secret: SecretStr | None = None
     google_redirect_uri: str | None = None
+    google_response_mode: Literal["query", "form_post"] = "form_post"
     r2_account_id: str
     r2_access_key_id: SecretStr
     r2_secret_access_key: SecretStr

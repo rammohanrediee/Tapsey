@@ -1,15 +1,48 @@
 {
-  "name": "tal-api",
+  "name": "tapsey-api",
   "main": "cloudflare/worker.ts",
   "compatibility_date": "2026-11-20",
   "observability": {
-    "enabled": true
+    "enabled": true,
+    "redact_query_string": true
   },
   "ai": {
     "binding": "AI"
   },
   "vars": {
     "FRONTEND_URL": "https://tal-steel.vercel.app"
+  },
+  "previews": {
+    "observability": {
+      "enabled": true,
+      "redact_query_string": true
+    },
+    "vars": {
+      "FRONTEND_URL": "https://tal-git-feat-global-job-filters-rammohanrediees-projects.vercel.app",
+      "GOOGLE_REDIRECT_URI": "https://tal-git-feat-global-job-filters-rammohanrediees-projects.vercel.app/backend/api/v1/auth/google/callback",
+      "GOOGLE_RESPONSE_MODE": "query"
+    },
+    "ai": {
+      "binding": "AI"
+    },
+    "containers": [
+      {
+        "class_name": "TalContainer",
+        "image": "./Dockerfile"
+      }
+    ],
+    "durable_objects": {
+      "bindings": [
+        {
+          "name": "TAL_CONTAINER",
+          "class_name": "TalContainer"
+        },
+        {
+          "name": "TalChatAgent",
+          "class_name": "TalChatAgent"
+        }
+      ]
+    }
   },
   "triggers": {
     "crons": ["*/15 * * * *"]
