@@ -1,4 +1,6 @@
+import asyncio
 import logging
+from collections.abc import AsyncGenerator, AsyncIterator, Callable
 from typing import Annotated, Literal, cast
 
 from authlib.integrations.base_client.errors import OAuthError  # type: ignore[import-untyped]
@@ -131,49 +133,81 @@ async def google_error(reason: str | None = None) -> HTMLResponse:
     )
 
 
+async def open_primed_session(
+    opener: Callable[[], AsyncIterator[AsyncSession]],
+) -> tuple[AsyncSession, AsyncIterator[AsyncSession]]:
+    """Open a database session and start the connection before the caller awaits it."""
+    session_iter = opener()
+    try:
+        session = await anext(session_iter)
+        await session.connection()
+        return session, session_iter
+    except BaseException:
+        await cast(AsyncGenerator[AsyncSession, None], session_iter).aclose()
+        raise
+
+
 @router.api_route("/google/callback", methods=["GET", "POST"])
 async def google_callback(
     request: Request,
-    session: Annotated[AsyncSession, Depends(get_db_session)],
     _: Annotated[None, Depends(rate_limit_oauth)],
 ) -> RedirectResponse:
+    # Neon compute is often suspended between scans. Connect while Google
+    # exchanges the code and fetches signing keys instead of after that chain.
+    opener = request.app.dependency_overrides.get(get_db_session, get_db_session)
+    session_task = asyncio.create_task(open_primed_session(opener))
+    session_iter: AsyncIterator[AsyncSession] | None = None
     try:
-        google = oauth.create_client("google")
-        if google is None:
-            raise HTTPException(status_code=503, detail="Google sign-in is not configured")
-        token = await google.authorize_access_token(request)
-        user_info = token.get("userinfo")
-        if user_info is None:
-            raise InvalidCredentialsError()
-        provider_user_id = user_info.get("sub")
-        email = user_info.get("email")
-        email_verified = user_info.get("email_verified")
-        if not provider_user_id or not email or email_verified is not True:
-            raise InvalidCredentialsError()
-        user = await get_or_create_external_user(
-            provider="google",
-            provider_subject=provider_user_id,
-            email=email,
-            session=session,
+        try:
+            google = oauth.create_client("google")
+            if google is None:
+                raise HTTPException(status_code=503, detail="Google sign-in is not configured")
+            token = await google.authorize_access_token(request)
+            user_info = token.get("userinfo")
+            if user_info is None:
+                raise InvalidCredentialsError()
+            provider_user_id = user_info.get("sub")
+            email = user_info.get("email")
+            email_verified = user_info.get("email_verified")
+            if not provider_user_id or not email or email_verified is not True:
+                raise InvalidCredentialsError()
+            session, session_iter = await session_task
+            user = await get_or_create_external_user(
+                provider="google",
+                provider_subject=provider_user_id,
+                email=email,
+                session=session,
+            )
+            tal_access_token = create_access_token(user.id)
+        except AccountLinkRequiredError:
+            return google_error_redirect("account_link_required")
+        except OAuthError as error:
+            logger.warning("Google OAuth callback failed: %s", error.error)
+            return google_error_redirect()
+        except InvalidCredentialsError:
+            return google_error_redirect()
+        except Exception:
+            logger.exception("Google OAuth callback failed unexpectedly")
+            return google_error_redirect()
+        redirect_response = RedirectResponse(
+            url=f"{settings.frontend_url.rstrip('/')}/chat",
+            status_code=status.HTTP_303_SEE_OTHER,
+            headers=OAUTH_RESPONSE_HEADERS,
         )
-        tal_access_token = create_access_token(user.id)
-    except AccountLinkRequiredError:
-        return google_error_redirect("account_link_required")
-    except OAuthError as error:
-        logger.warning("Google OAuth callback failed: %s", error.error)
-        return google_error_redirect()
-    except InvalidCredentialsError:
-        return google_error_redirect()
-    except Exception:
-        logger.exception("Google OAuth callback failed unexpectedly")
-        return google_error_redirect()
-    redirect_response = RedirectResponse(
-        url=f"{settings.frontend_url.rstrip('/')}/chat",
-        status_code=status.HTTP_303_SEE_OTHER,
-        headers=OAUTH_RESPONSE_HEADERS,
-    )
-    set_session_cookies(redirect_response, access_token=tal_access_token)
-    return redirect_response
+        set_session_cookies(redirect_response, access_token=tal_access_token)
+        return redirect_response
+    finally:
+        if not session_task.done():
+            session_task.cancel()
+        primed: tuple[AsyncSession, AsyncIterator[AsyncSession]] | None
+        try:
+            primed = await session_task
+        except (asyncio.CancelledError, Exception):
+            primed = None
+        opened = None if primed is None else primed[1]
+        to_close = session_iter if session_iter is not None else opened
+        if to_close is not None:
+            await cast(AsyncGenerator[AsyncSession, None], to_close).aclose()
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
