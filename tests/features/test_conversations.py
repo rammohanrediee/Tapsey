@@ -10,12 +10,12 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+import tal.features.conversations.router as conversation_router
 from tal.core.config import settings
 from tal.db.base import Base
 from tal.db.session import get_db_session
 from tal.features.auth.dependencies import get_current_user
 from tal.features.auth.entities import User
-from tal.features.conversations import router as conversation_router
 from tal.features.conversations.entities import Conversation  # noqa: F401
 from tal.features.resumes.entities import Resume, ResumeEvidence, ResumeTextBlock
 from tal.features.resumes.models import EvidenceType, ResumeStatus
@@ -105,11 +105,14 @@ async def test_conversation_is_owned_and_token_is_scoped(
             ).json()["title"] == "My job search"
             assert client.get("/api/v1/conversations").json()[0]["title"] == "My job search"
             context_url = f"/api/v1/conversations/{conversation_id}/internal/context"
+            access_url = f"/api/v1/conversations/{conversation_id}/internal/access"
             context_headers = {
                 "X-Tal-Chat-Tool-Key": settings.chat_tool_secret.get_secret_value(),
                 "X-Tal-User-Id": str(owner.id),
             }
             assert client.get(context_url).status_code == 404
+            assert client.get(access_url).status_code == 404
+            assert client.get(access_url, headers=context_headers).status_code == 204
             assert client.get(context_url, headers=context_headers).json() == {
                 "resume": None, "memories": [],
             }
@@ -178,7 +181,7 @@ async def test_conversation_is_owned_and_token_is_scoped(
             )
             assert enriched.status_code == 201
             resume_text = client.get(context_url, headers=context_headers).json()["resume"]["text"]
-            assert "Extracted evidence" in resume_text
+            assert "Extracted evidence:\n(none)" in resume_text
             assert "Built a Python scheduling service" in resume_text
             assert len(storage.uploads) == 1
             async with sessions() as session:
@@ -209,6 +212,7 @@ async def test_conversation_is_owned_and_token_is_scoped(
             ).status_code == 404
             stranger_headers = {**context_headers, "X-Tal-User-Id": str(stranger.id)}
             assert client.get(context_url, headers=stranger_headers).status_code == 404
+            assert client.get(access_url, headers=stranger_headers).status_code == 404
 
             app.dependency_overrides[get_current_user] = current_user
             resume_id = enriched.json()["resume_id"]
@@ -220,6 +224,7 @@ async def test_conversation_is_owned_and_token_is_scoped(
                 user.is_active = False
                 await session.commit()
             assert client.get(context_url, headers=context_headers).status_code == 404
+            assert client.get(access_url, headers=context_headers).status_code == 404
             async with sessions() as session:
                 user = await session.get(User, owner.id)
                 assert user is not None

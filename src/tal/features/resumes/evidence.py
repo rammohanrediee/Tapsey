@@ -81,6 +81,7 @@ async def correct_resume_evidence(
     user_id: UUID,
     corrected_text: str,
     session: AsyncSession,
+    skill_normalizer: SkillNormalizer = SKILLS_V1_NORMALIZER,
 ) -> ResumeEvidence:
 
     result = await session.execute(
@@ -97,8 +98,29 @@ async def correct_resume_evidence(
         raise EvidenceNotFoundError()
 
     cleaned_text = corrected_text.strip()
+    source_block = await session.get(ResumeTextBlock, evidence.source_block_id)
+    validate_evidence_provenance(
+        evidence_type=evidence.evidence_type,
+        claim_text=cleaned_text,
+        source_quote=evidence.source_text,
+        source_block=source_block,
+    )
     evidence.corrected_text = cleaned_text
     evidence.status = EvidenceStatus.CORRECTED
+    if evidence.evidence_type is EvidenceType.SKILL:
+        normalized_skill = skill_normalizer.normalize(cleaned_text)
+        evidence.canonical_skill_key = (
+            normalized_skill.canonical_key if normalized_skill is not None else None
+        )
+        evidence.canonical_skill_name = (
+            normalized_skill.canonical_name if normalized_skill is not None else None
+        )
+        evidence.skill_match_type = (
+            normalized_skill.match_type if normalized_skill is not None else None
+        )
+        evidence.skill_taxonomy_version = (
+            normalized_skill.taxonomy_version if normalized_skill is not None else None
+        )
 
     await session.flush()
     return evidence

@@ -11,7 +11,7 @@ from tal.features.jobs.providers import BoardSource, fetch_jobs, parse_board_url
 from tal.features.jobs.schemas import JobSearchFilters
 
 SCAN_COOLDOWN = timedelta(minutes=5)
-SCAN_LEASE = timedelta(minutes=3)
+SCAN_LEASE = timedelta(minutes=5)
 MISSING_GRACE = timedelta(hours=48)
 CATALOG_SCAN_INTERVAL = timedelta(hours=6)
 FAILED_SCAN_INTERVAL = timedelta(hours=1)

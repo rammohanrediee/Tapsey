@@ -33,6 +33,12 @@ def test_unverified_board_types_are_not_offered(url: str) -> None:
         parse_board_url(url)
 
 
+def test_public_feed_stops_when_scan_budget_expires(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(public_feeds, "FEED_BUDGET_SECONDS", -1)
+    with pytest.raises(ValueError, match="timed out"):
+        public_feeds.fetch_public_feed(parse_board_url("https://careers.smartrecruiters.com/acme"))
+
+
 def test_smartrecruiters_requires_all_pages(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[str] = []
 

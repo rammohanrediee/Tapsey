@@ -1,4 +1,5 @@
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from uuid import UUID, uuid4
 
@@ -177,6 +178,9 @@ async def test_job_evaluation_is_reviewed_saved_idempotent_and_private(
             versions = client.get("/api/v1/tal-cvs/").json()
             assert [cv["version"] for cv in versions] == [2, 1]
             assert versions[0]["content"]["reviewed_evidence"] == []
+            stale_report = client.get(f"/api/v1/evaluations/{second_id}").json()
+            assert stale_report["status"] == "awaiting_review"
+            assert stale_report["report"] is None
             stale = client.post(f"/api/v1/evaluations/{second_id}/approve")
             assert stale.status_code == 409
             user = stranger
@@ -205,3 +209,63 @@ async def test_job_evaluation_is_reviewed_saved_idempotent_and_private(
     finally:
         app.dependency_overrides.clear()
         await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_stale_processing_evaluation_can_run_again() -> None:
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+    async with sessions() as session:
+        owner = User(email="stale-evaluation@example.com")
+        session.add(owner)
+        await session.flush()
+        resume = Resume(
+            user_id=owner.id,
+            status=ResumeStatus.READY,
+            original_filename="cv.pdf",
+            content_type="application/pdf",
+            size_bytes=100,
+            storage_key="source.pdf",
+            sha256="b" * 64,
+        )
+        session.add(resume)
+        await session.flush()
+        block = ResumeTextBlock(
+            resume_id=resume.id, ordinal=1, text="Built Python APIs for clients"
+        )
+        session.add(block)
+        await session.flush()
+        session.add(
+            ResumeEvidence(
+                resume_id=resume.id,
+                source_block_id=block.id,
+                evidence_type=EvidenceType.SKILL,
+                status=EvidenceStatus.CONFIRMED,
+                extracted_text="Python",
+                source_text="Built Python APIs for clients",
+                confidence=0.9,
+                canonical_skill_key="python",
+                canonical_skill_name="Python",
+            )
+        )
+        evaluation = JobEvaluation(
+            user_id=owner.id,
+            resume_id=resume.id,
+            idempotency_key="stale-eval",
+            title="Python Engineer",
+            company_name="Example",
+            submitted_description=(
+                "We need a Python engineer who builds Python services and APIs " * 3
+            ),
+            status="processing",
+            updated_at=datetime.now(UTC) - timedelta(minutes=6),
+        )
+        session.add(evaluation)
+        await session.commit()
+        await process_evaluation(session, evaluation.id)
+        await session.refresh(evaluation)
+        assert evaluation.status == "ready"
+        assert evaluation.score == 100
+    await engine.dispose()

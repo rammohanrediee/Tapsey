@@ -1,5 +1,7 @@
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime, timedelta
 from io import BytesIO
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 from uuid import UUID
@@ -20,9 +22,9 @@ from tal.db.session import get_db_session
 from tal.features.auth.dependencies import get_current_user
 from tal.features.auth.entities import User
 from tal.features.resumes import router as resume_router
-from tal.features.resumes.entities import ResumeEvidence, ResumeTextBlock
+from tal.features.resumes.entities import Resume, ResumeEvidence, ResumeTextBlock
 from tal.features.resumes.errors import ResumeExtractionError
-from tal.features.resumes.models import EvidenceStatus, EvidenceType
+from tal.features.resumes.models import EvidenceStatus, EvidenceType, ResumeStatus
 from tal.features.resumes.storage import get_resume_storage
 from tal.main import app
 from tal.worker.tasks import resumes as resume_tasks
@@ -691,7 +693,7 @@ async def test_correct_owned_evidence_preserves_original_claim(
     response = client.patch(
         f"/api/v1/resumes/evidence/{evidence.id}",
         json={
-            "corrected_text": "  Python backend development  ",
+            "corrected_text": "  Python  ",
         },
     )
 
@@ -701,7 +703,7 @@ async def test_correct_owned_evidence_preserves_original_claim(
     assert response.status_code == 200
     assert data["status"] == "corrected"
     assert data["extracted_text"] == "Python beginner"
-    assert data["corrected_text"] == "Python backend development"
+    assert data["corrected_text"] == "Python"
     assert data["source_text"] == "Python beginner"
 
 
@@ -785,3 +787,43 @@ async def test_correct_evidence_hides_foreign_owned_evidence(
     assert unchanged_evidence.status is EvidenceStatus.PENDING
     assert unchanged_evidence.corrected_text is None
     assert unchanged_evidence.extracted_text == "Python"
+
+
+async def test_get_resume_recovers_stale_processing(
+    client: TestClient,
+    fake_storage: FakeStorage,
+) -> None:
+    pdf_bytes = (
+        Path(__file__).parent.parent.parent / "fixtures" / "resumes" / "two_page_resume.pdf"
+    ).read_bytes()
+    async with TestSessionFactory() as session:
+        owner = await session.scalar(select(User).where(User.email == "resume-owner@example.com"))
+        assert owner is not None
+        resume = Resume(
+            user_id=owner.id,
+            original_filename="resume.pdf",
+            content_type="application/pdf",
+            size_bytes=len(pdf_bytes),
+            storage_key="users/test/resumes/stale-get.pdf",
+            sha256="a" * 64,
+            status=ResumeStatus.PROCESSING,
+            updated_at=datetime.now(UTC) - timedelta(minutes=3),
+        )
+        session.add(resume)
+        await session.commit()
+        await session.refresh(resume)
+        resume_id = resume.id
+
+    fake_storage.uploads.append(
+        {
+            "storage_key": "users/test/resumes/stale-get.pdf",
+            "data": pdf_bytes,
+            "content_type": "application/pdf",
+        }
+    )
+
+    response = client.get(f"/api/v1/resumes/{resume_id}")
+    data = response.json()
+
+    assert response.status_code == 200
+    assert data["status"] == "ready"

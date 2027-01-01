@@ -17,6 +17,8 @@ class EvaluationCreate(BaseModel):
     def require_source(self) -> "EvaluationCreate":
         if self.job_url is None and self.description is None:
             raise ValueError("Provide a job URL or description")
+        if self.job_url is not None and self.job_url.scheme != "https":
+            raise ValueError("Use a public HTTPS job URL")
         return self
 
 

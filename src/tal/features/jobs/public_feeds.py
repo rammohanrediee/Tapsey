@@ -4,8 +4,10 @@ import html
 import json
 import math
 import re
+import time
 import xml.etree.ElementTree as ET
 import zlib
+from contextvars import ContextVar
 from dataclasses import replace
 from typing import cast
 from urllib.error import HTTPError, URLError
@@ -18,6 +20,8 @@ from tal.features.jobs.providers import BoardSource, FetchedFeed, FoundJob, NoRe
 MAX_PAGE_BYTES = 16 * 1024 * 1024
 MAX_SNAPSHOT_BYTES = 24 * 1024 * 1024
 MAX_PAGES = 100
+FEED_BUDGET_SECONDS = 150
+_feed_deadline: ContextVar[float | None] = ContextVar("feed_deadline", default=None)
 
 
 def _request(
@@ -30,6 +34,9 @@ def _request(
     }
     if data is not None:
         headers["Content-Type"] = "application/json"
+    deadline = _feed_deadline.get()
+    if deadline is not None and time.monotonic() >= deadline:
+        raise ValueError("Public job board scan timed out")
     try:
         with build_opener(NoRedirect()).open(
             Request(url, data=data, headers=headers), timeout=30
@@ -484,5 +491,9 @@ def fetch_public_feed(source: BoardSource) -> FetchedFeed:
     except KeyError as error:
         raise ValueError("Unsupported public job board") from error
     pages: list[bytes] = []
-    jobs = reader(source, pages)
+    token = _feed_deadline.set(time.monotonic() + FEED_BUDGET_SECONDS)
+    try:
+        jobs = reader(source, pages)
+    finally:
+        _feed_deadline.reset(token)
     return FetchedFeed(jobs, zlib.compress(b"\n".join(pages)))
