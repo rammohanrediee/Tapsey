@@ -36,6 +36,7 @@ class Settings(BaseSettings):
     google_client_id: SecretStr | None = None
     google_client_secret: SecretStr | None = None
     google_redirect_uri: str | None = None
+    google_response_mode: Literal["query", "form_post"] = "form_post"
     r2_account_id: str
     r2_access_key_id: SecretStr
     r2_secret_access_key: SecretStr
@@ -44,9 +45,11 @@ class Settings(BaseSettings):
     oauth_state_secret: SecretStr
     resume_max_upload_bytes: int = 5 * 1024 * 1024
     openai_api_key: SecretStr | None = None
+    typesafe_api_key: SecretStr | None = None
+    typesafe_model: str = "jev-latest"
     frontend_url: str = "http://localhost:3000/"
     evidence_provider: Literal["none", "openai", "ollama", "neon", "cloudflare"] = "none"
-    evidence_model: str = "gpt-5-mini"
+    evidence_model: str = "gpt-5.6-luna"
     cloudflare_ai_api_token: SecretStr | None = None
     ollama_base_url: str = "http://localhost:11434/v1"
     neon_ai_gateway_base_url: str | None = None

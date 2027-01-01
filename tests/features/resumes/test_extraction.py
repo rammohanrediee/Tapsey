@@ -73,6 +73,20 @@ def test_extract_docx_preserves_text_by_paragraph() -> None:
     assert [block.paragraph_number for block in result.blocks] == [1, 3]
 
 
+def test_extract_docx_includes_table_text() -> None:
+    buffer = BytesIO()
+    document = Document()
+    table = document.add_table(rows=1, cols=2)
+    table.rows[0].cells[0].text = "Python"
+    table.rows[0].cells[1].text = "FastAPI"
+    document.save(buffer)
+
+    result = extract_docx(buffer.getvalue())
+
+    assert "Python" in result.full_text
+    assert "FastAPI" in result.full_text
+
+
 def test_extract_docx_rejects_document_without_text() -> None:
     buffer = BytesIO()
     document = Document()

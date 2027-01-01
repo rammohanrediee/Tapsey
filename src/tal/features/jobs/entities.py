@@ -4,6 +4,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import (
     Boolean,
     DateTime,
+    Float,
     ForeignKey,
     Integer,
     LargeBinary,
@@ -65,6 +66,23 @@ class JobPosting(Base):
     location: Mapped[str | None] = mapped_column(String(300))
     work_mode: Mapped[str | None] = mapped_column(String(24))
     employment_type: Mapped[str | None] = mapped_column(String(80))
+    posted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    hiring_countries: Mapped[str | None] = mapped_column(String(900))
+    hiring_regions: Mapped[str | None] = mapped_column(String(300))
+    hiring_worldwide: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    workplace_city: Mapped[str | None] = mapped_column(String(200))
+    workplace_country: Mapped[str | None] = mapped_column(String(100))
+    role_category: Mapped[str | None] = mapped_column(String(100))
+    seniority: Mapped[str | None] = mapped_column(String(40))
+    contract_type: Mapped[str | None] = mapped_column(String(80))
+    salary_min: Mapped[float | None] = mapped_column(Float)
+    salary_max: Mapped[float | None] = mapped_column(Float)
+    salary_currency: Mapped[str | None] = mapped_column(String(3))
+    salary_period: Mapped[str | None] = mapped_column(String(20))
+    visa_sponsorship: Mapped[bool | None] = mapped_column(Boolean)
+    relocation: Mapped[str | None] = mapped_column(String(40))
+    english_level: Mapped[str | None] = mapped_column(String(20))
+    experience_min_years: Mapped[float | None] = mapped_column(Float)
     description: Mapped[str | None] = mapped_column(Text)
     job_url: Mapped[str] = mapped_column(String(2048), nullable=False)
     apply_url: Mapped[str] = mapped_column(String(2048), nullable=False)

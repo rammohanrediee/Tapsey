@@ -91,6 +91,19 @@ def test_list_application(client: TestClient) -> None:
     assert data[0]["job_url"] == "https://openai.com/job"
 
 
+def test_collection_without_trailing_slash_does_not_redirect(client: TestClient) -> None:
+    created = client.post(
+        "/api/v1/applications",
+        json={"company_name": "Example", "role_title": "Engineer"},
+        follow_redirects=False,
+    )
+    listed = client.get("/api/v1/applications", follow_redirects=False)
+
+    assert created.status_code == 200
+    assert listed.status_code == 200
+    assert listed.json()[0]["id"] == created.json()["id"]
+
+
 def test_get_application_not_found(client: TestClient) -> None:
     missing_id = "00000000-0000-0000-0000-000000000000"
     response = client.get(f"/api/v1/applications/{missing_id}")

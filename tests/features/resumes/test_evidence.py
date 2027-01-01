@@ -228,15 +228,94 @@ async def test_correct_evidence_preserves_original_claim(
     corrected = await correct_resume_evidence(
         evidence_id=evidence.id,
         user_id=user.id,
-        corrected_text="Python backend development",
+        corrected_text="Python",
         session=session,
     )
 
     # Assert
     assert corrected.status is EvidenceStatus.CORRECTED
     assert corrected.extracted_text == "Python beginner"
-    assert corrected.corrected_text == "Python backend development"
+    assert corrected.corrected_text == "Python"
     assert corrected.source_text == "Worked as a Python beginner"
+    assert corrected.canonical_skill_name == "Python"
+
+
+async def test_correction_rejects_claim_missing_from_source_quote(
+    session: AsyncSession,
+) -> None:
+    user = User(email="correction-provenance@example.com")
+    session.add(user)
+    await session.flush()
+    resume = Resume(
+        user_id=user.id,
+        original_filename="correction.pdf",
+        content_type="application/pdf",
+        size_bytes=100,
+        storage_key="users/test/resumes/correction-provenance.pdf",
+        sha256="p" * 64,
+    )
+    session.add(resume)
+    await session.flush()
+    block = ResumeTextBlock(
+        resume_id=resume.id,
+        ordinal=1,
+        text="Worked as a Python beginner",
+    )
+    session.add(block)
+    await session.flush()
+    evidence = await create_resume_evidence(
+        resume_id=resume.id,
+        source_block_id=block.id,
+        evidence_type=EvidenceType.SKILL,
+        extracted_text="Python beginner",
+        source_quote="Worked as a Python beginner",
+        confidence=0.85,
+        session=session,
+    )
+
+    with pytest.raises(EvidenceProvenanceError):
+        await correct_resume_evidence(
+            evidence_id=evidence.id,
+            user_id=user.id,
+            corrected_text="Kubernetes",
+            session=session,
+        )
+
+
+async def test_create_evidence_rejects_experience_unsupported_by_quote(
+    session: AsyncSession,
+) -> None:
+    user = User(email="experience-provenance@example.com")
+    session.add(user)
+    await session.flush()
+    resume = Resume(
+        user_id=user.id,
+        original_filename="experience.pdf",
+        content_type="application/pdf",
+        size_bytes=100,
+        storage_key="users/test/resumes/experience-provenance.pdf",
+        sha256="e" * 64,
+    )
+    session.add(resume)
+    await session.flush()
+    block = ResumeTextBlock(
+        resume_id=resume.id,
+        ordinal=1,
+        text="Led onboarding for the support team",
+    )
+    session.add(block)
+    await session.flush()
+
+    with pytest.raises(EvidenceProvenanceError):
+        await create_resume_evidence(
+            resume_id=resume.id,
+            source_block_id=block.id,
+            evidence_type=EvidenceType.EXPERIENCE,
+            extracted_text="Staff engineer at Google",
+            source_quote="Led onboarding for the support team",
+            confidence=0.9,
+            session=session,
+        )
 
 
 async def test_provenance_rejects_quote_missing_from_source_block(

@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from tal.core.config import settings
 from tal.db.base import Base
 from tal.db.session import get_db_session
 from tal.features.auth.dependencies import get_current_user
@@ -527,6 +528,66 @@ async def test_public_catalog_is_visible_without_a_watch_and_pages(
             assert len(client.get("/api/v1/jobs").json()) == 51
             assert len(client.get("/api/v1/jobs?offset=50").json()) == 5
             assert len(client.get("/api/v1/jobs?location=India").json()) == 51
+    finally:
+        app.dependency_overrides.clear()
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_internal_watch_follows_a_board_for_the_chat_user_only() -> None:
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+    async with sessions() as session:
+        owner = User(email="watch-owner@example.com")
+        stranger = User(email="watch-stranger@example.com")
+        session.add_all([owner, stranger])
+        await session.commit()
+        await session.refresh(owner)
+        await session.refresh(stranger)
+
+    async def db() -> AsyncIterator[AsyncSession]:
+        async with sessions() as session:
+            yield session
+
+    current = owner
+
+    async def current_user() -> User:
+        return current
+
+    app.dependency_overrides[get_db_session] = db
+    app.dependency_overrides[get_current_user] = current_user
+    headers = {
+        "X-Tal-Chat-Tool-Key": settings.chat_tool_secret.get_secret_value(),
+        "X-Tal-User-Id": str(owner.id),
+    }
+    try:
+        with TestClient(app) as client:
+            path = "/api/v1/jobs/internal/watch"
+            payload = {"board_url": "https://jobs.ashbyhq.com/linear"}
+            assert client.post(path, json=payload).status_code == 404
+            wrong_key = client.post(
+                path, json=payload, headers={"X-Tal-Chat-Tool-Key": "wrong"}
+            )
+            assert wrong_key.status_code == 404
+            watched = client.post(path, json=payload, headers=headers)
+            assert watched.status_code == 200
+            assert watched.json()["company_name"] == "Linear"
+            assert watched.json()["board_url"] == "https://jobs.ashbyhq.com/linear"
+            again = client.post(path, json=payload, headers=headers)
+            assert again.status_code == 200
+            assert [board["board_url"] for board in client.get("/api/v1/jobs/boards").json()] == [
+                "https://jobs.ashbyhq.com/linear"
+            ]
+            current = stranger
+            assert client.get("/api/v1/jobs/boards").json() == []
+            rejected = client.post(
+                path,
+                json={"board_url": "https://example.com/careers"},
+                headers=headers,
+            )
+            assert rejected.status_code == 422
     finally:
         app.dependency_overrides.clear()
         await engine.dispose()

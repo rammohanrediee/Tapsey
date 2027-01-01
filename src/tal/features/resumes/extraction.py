@@ -82,6 +82,22 @@ def extract_docx(data:bytes)->ExtractedDocument:
                 paragraph_number=paragraph_number,
             )
         )
+    next_paragraph = len(document.paragraphs) + 1
+    seen_table_text = {block.text for block in blocks}
+    for table in document.tables:
+        for row in table.rows:
+            for cell in row.cells:
+                text = cell.text.strip()
+                if not text or text in seen_table_text:
+                    continue
+                seen_table_text.add(text)
+                blocks.append(
+                    ExtractedBlock(
+                        text=text,
+                        paragraph_number=next_paragraph,
+                    )
+                )
+                next_paragraph += 1
     if not blocks:
         raise ResumeTextNotFoundError()
 

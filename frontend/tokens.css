@@ -1,0 +1,42 @@
+/* Quiet chat workspace · design-system: DESIGN.md · designed-as-app */
+:root {
+  --color-sunshine: #111111;
+  --color-sunshine-hover: #2b2b2b;
+  --color-soft-yellow: #f2f2f2;
+  --color-near-black: #111111;
+  --color-warm-cream: #ffffff;
+  --color-paper: #ffffff;
+  --brand-canvas: #f7f7f7;
+  --color-rule: #e6e6e6;
+  --color-rule-strong: #cfcfcf;
+  --brand-ink-secondary: #525252;
+  --brand-ink-muted: #737373;
+  --color-focus: #111111;
+  --color-dark-surface: #171717;
+  --color-dark-subtle: #1f1f1f;
+  --color-dark-strong: #2a2a2a;
+  --color-dark-secondary: #d4d4d4;
+  --color-dark-muted: #a3a3a3;
+  --color-dark-rule: #2e2e2e;
+  --color-dark-rule-strong: #525252;
+  --font-body: Arial, Helvetica, sans-serif;
+  --font-display: Arial, Helvetica, sans-serif;
+  --font-ui-mono: "SFMono-Regular", Consolas, monospace;
+  --space-xs: 0.25rem;
+  --space-sm: 0.5rem;
+  --space-md: 0.75rem;
+  --space-lg: 1rem;
+  --space-xl: 1.5rem;
+  --space-2xl: 2rem;
+  --space-3xl: 3rem;
+  --space-page: 4rem;
+  --text-display: 1.5rem;
+  --text-heading: 1.25rem;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-short: 180ms;
+  --rule-thin: 1px;
+  --radius-control: 9px;
+  --radius-panel: 12px;
+}

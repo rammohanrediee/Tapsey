@@ -14,6 +14,7 @@ from tal.features.evaluations.schemas import EvaluationCreate, EvaluationRead
 from tal.features.evaluations.service import (
     approve_evaluation,
     create_evaluation,
+    evaluation_processing_is_stale,
     optimize_evaluation,
     owned_evaluation,
 )
@@ -32,6 +33,12 @@ def _queue(evaluation: JobEvaluation) -> None:
         ) from error
 
 
+@router.post(
+    "",
+    response_model=EvaluationRead,
+    status_code=status.HTTP_201_CREATED,
+    include_in_schema=False,
+)
 @router.post("/", response_model=EvaluationRead, status_code=status.HTTP_201_CREATED)
 async def create(
     payload: EvaluationCreate,
@@ -50,6 +57,7 @@ async def create(
     return EvaluationRead.model_validate(evaluation)
 
 
+@router.get("", response_model=list[EvaluationRead], include_in_schema=False)
 @router.get("/", response_model=list[EvaluationRead])
 async def list_evaluations(
     user: Annotated[User, Depends(get_current_user)],
@@ -85,7 +93,9 @@ async def retry(
     evaluation = await owned_evaluation(session, user.id, evaluation_id)
     if evaluation is None:
         raise HTTPException(status_code=404, detail="Evaluation not found")
-    if evaluation.status in {"awaiting_review", "failed"}:
+    if evaluation.status in {"awaiting_review", "failed"} or (
+        evaluation.status == "processing" and evaluation_processing_is_stale(evaluation)
+    ):
         _queue(evaluation)
     return EvaluationRead.model_validate(evaluation)
 

@@ -68,3 +68,43 @@ async def load_user_skill_labels(
         seen.add(key)
         labels.append(label)
     return tuple(labels)
+
+
+async def load_reviewed_evidence_quotes(
+    session: AsyncSession,
+    user_id: UUID,
+    *,
+    resume_id: UUID | None,
+    limit: int = 40,
+) -> tuple[str, ...]:
+    if resume_id is None:
+        return ()
+
+    resume = await session.scalar(
+        select(Resume).where(Resume.id == resume_id, Resume.user_id == user_id)
+    )
+    if resume is None:
+        return ()
+
+    result = await session.execute(
+        select(ResumeEvidence)
+        .where(
+            ResumeEvidence.resume_id == resume_id,
+            ResumeEvidence.status.in_((EvidenceStatus.CONFIRMED, EvidenceStatus.CORRECTED)),
+        )
+        .order_by(ResumeEvidence.created_at.asc())
+        .limit(limit)
+    )
+    quotes: list[str] = []
+    seen: set[str] = set()
+    for item in result.scalars():
+        quote = (item.source_text or item.corrected_text or item.extracted_text).strip()
+        if not quote:
+            continue
+        clipped = quote[:400]
+        key = clipped.casefold()
+        if key in seen:
+            continue
+        seen.add(key)
+        quotes.append(clipped)
+    return tuple(quotes)

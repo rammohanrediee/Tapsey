@@ -53,6 +53,24 @@ def _mentions_skill(skill_label: str, text: str) -> bool:
     return any(_mentions_term(text, term) for term in _skill_search_terms(skill_label))
 
 
+_TAXONOMY_PATTERNS = tuple(
+    (
+        entry.name,
+        tuple(
+            (
+                term,
+                re.compile(r"(?<![\w#+./-])" + re.escape(term) + r"(?![\w#+./-])", re.IGNORECASE),
+            )
+            for term in {
+                _comparison_text(label) for label in (entry.name, *entry.aliases)
+            }
+            if term
+        ),
+    )
+    for entry in SKILLS_V1_ENTRIES
+)
+
+
 def validate_posting(posting: JobPosting, *, now: datetime | None = None) -> ValidationStatus:
     moment = now or datetime.now(UTC)
     if not posting.is_live:
@@ -73,10 +91,9 @@ def validate_posting(posting: JobPosting, *, now: datetime | None = None) -> Val
 def taxonomy_terms_in_text(text: str) -> tuple[str, ...]:
     found: list[str] = []
     normalized = _comparison_text(text)
-    for entry in SKILLS_V1_ENTRIES:
-        labels = (entry.name, *entry.aliases)
-        if any(_mentions_term(normalized, _comparison_text(label)) for label in labels):
-            found.append(entry.name)
+    for name, patterns in _TAXONOMY_PATTERNS:
+        if any(term in normalized and pattern.search(normalized) for term, pattern in patterns):
+            found.append(name)
     return tuple(dict.fromkeys(found))
 
 

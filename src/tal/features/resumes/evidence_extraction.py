@@ -51,7 +51,7 @@ def validate_evidence_provenance(
     if source_block is None or source_quote not in source_block.text:
         raise EvidenceProvenanceError()
 
-    if evidence_type is EvidenceType.SKILL and not _contains_normalized_phrase(
+    if not _contains_normalized_phrase(
         phrase=claim_text,
         text=source_quote,
     ):

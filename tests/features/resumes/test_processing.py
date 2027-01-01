@@ -1,4 +1,5 @@
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -243,6 +244,39 @@ async def test_process_resume_marks_failed_when_extraction_fails(
 
 
 @pytest.mark.asyncio
+async def test_process_resume_marks_failed_when_storage_download_fails(
+    session: AsyncSession,
+) -> None:
+    class BrokenStorage:
+        async def download(self, *, storage_key: str) -> bytes:
+            raise OSError("storage unavailable")
+
+    user = User(email="storage-processing@example.com")
+    session.add(user)
+    await session.flush()
+    resume = Resume(
+        user_id=user.id,
+        original_filename="resume.pdf",
+        content_type="application/pdf",
+        size_bytes=12,
+        storage_key="users/test/resumes/storage.pdf",
+        sha256="d" * 64,
+    )
+    session.add(resume)
+    await session.flush()
+
+    with pytest.raises(OSError, match="storage unavailable"):
+        await process_resume(
+            resume_id=resume.id,
+            session=session,
+            storage=BrokenStorage(),
+        )
+
+    await session.refresh(resume)
+    assert resume.status == ResumeStatus.FAILED
+
+
+@pytest.mark.asyncio
 async def test_process_resume_is_idempotent_when_already_ready(
     session: AsyncSession,
 ) -> None:
@@ -292,3 +326,61 @@ async def test_process_resume_is_idempotent_when_already_ready(
     assert resume.status == ResumeStatus.READY
     assert len(saved_blocks) == 2
     assert storage.downloaded_keys == [resume.storage_key]
+
+
+@pytest.mark.asyncio
+async def test_process_resume_retries_stale_processing(
+    session: AsyncSession,
+) -> None:
+    pdf_bytes = (FIXTURE_DIR / "two_page_resume.pdf").read_bytes()
+    storage = FakeDownloadStorage(pdf_bytes)
+    user = User(email="stale-resume@example.com")
+    session.add(user)
+    await session.flush()
+    resume = Resume(
+        user_id=user.id,
+        original_filename="resume.pdf",
+        content_type="application/pdf",
+        size_bytes=len(pdf_bytes),
+        storage_key="users/test/resumes/stale.pdf",
+        sha256="e" * 64,
+        status=ResumeStatus.PROCESSING,
+        updated_at=datetime.now(UTC) - timedelta(minutes=3),
+    )
+    session.add(resume)
+    await session.flush()
+
+    await process_resume(resume_id=resume.id, session=session, storage=storage)
+    await session.refresh(resume)
+
+    assert resume.status == ResumeStatus.READY
+    assert storage.downloaded_keys == [resume.storage_key]
+
+
+@pytest.mark.asyncio
+async def test_process_resume_skips_fresh_processing(
+    session: AsyncSession,
+) -> None:
+    pdf_bytes = (FIXTURE_DIR / "two_page_resume.pdf").read_bytes()
+    storage = FakeDownloadStorage(pdf_bytes)
+    user = User(email="fresh-resume@example.com")
+    session.add(user)
+    await session.flush()
+    resume = Resume(
+        user_id=user.id,
+        original_filename="resume.pdf",
+        content_type="application/pdf",
+        size_bytes=len(pdf_bytes),
+        storage_key="users/test/resumes/fresh.pdf",
+        sha256="f" * 64,
+        status=ResumeStatus.PROCESSING,
+        updated_at=datetime.now(UTC),
+    )
+    session.add(resume)
+    await session.flush()
+
+    await process_resume(resume_id=resume.id, session=session, storage=storage)
+    await session.refresh(resume)
+
+    assert resume.status == ResumeStatus.PROCESSING
+    assert storage.downloaded_keys == []

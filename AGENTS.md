@@ -16,6 +16,7 @@ does not discover them automatically, read the matching file before that task:
 | Verify the job collector or lifecycle | `.agents/skills/verify-job-ingestion/SKILL.md` |
 | Verify an implemented feature | `.agents/skills/verify-tapsey/SKILL.md` |
 | Verify a user journey in a real browser | `.agents/skills/verify-tapsey-browser/SKILL.md` |
+| Change FastAPI routes, models, or dependencies | `.agents/skills/fastapi/SKILL.md` |
 
 Use a skill only for the task it describes and check the current source before following it.
 

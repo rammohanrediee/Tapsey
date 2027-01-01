@@ -11,6 +11,7 @@ const nextConfig: NextConfig = {
     NEXT_PUBLIC_TAL_CHAT_URL: publicChatUrl,
   },
   transpilePackages: ["@astryxdesign/core"],
+  skipTrailingSlashRedirect: true,
   devIndicators: false,
   turbopack: { root: fileURLToPath(new URL(".", import.meta.url)) },
   allowedDevOrigins: ["127.0.0.1"],

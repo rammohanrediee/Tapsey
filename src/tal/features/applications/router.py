@@ -20,6 +20,7 @@ from tal.features.auth.entities import User
 router = APIRouter(prefix="/applications")
 
 
+@router.post("", response_model=ApplicationRead, include_in_schema=False)
 @router.post("/", response_model=ApplicationRead)
 async def create_application(
     payload: ApplicationCreate,
@@ -29,6 +30,7 @@ async def create_application(
     return await create_application_service(payload, session,current_user.id)
 
 
+@router.get("", response_model=list[ApplicationRead], include_in_schema=False)
 @router.get("/", response_model=list[ApplicationRead])
 async def list_applications(
     session: Annotated[AsyncSession, Depends(get_db_session)],

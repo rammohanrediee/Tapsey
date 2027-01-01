@@ -56,7 +56,7 @@ Tapsey must not copy another AI product's branding, proprietary assets, or inter
 - `README.md` — repository overview, stack, local workflow, and public capability summary.
 - `ARCHITECTURE.md` and `PRODUCTION.md` — system, deployment, privacy, security, reliability, and release constraints.
 - `frontend/src/components/proof-workspace.tsx`, `frontend/src/components/chat-workspace.tsx`, and `frontend/src/app/globals.css` — current implemented web workflow and visual evidence.
-- `TAL_SYSTEM_DESIGN.excalidraw` and `TAL_SYSTEM_DESIGN.png` — system-design artifacts.
+- `TAPSEY_SYSTEM_ARCHITECTURE.excalidraw` and `TAPSEY_SYSTEM_ARCHITECTURE.png` — system-design artifacts.
 
 No validated customer testimonials, production adoption metrics, hiring-outcome claims, pricing evidence, or public case studies are currently recorded. Future product and marketing work must not fabricate them.
 

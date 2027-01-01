@@ -7,107 +7,119 @@
 @import "@astryxdesign/core/astryx.css";
 @import "@astryxdesign/theme-neutral/theme.css";
 @import "@astryxdesign/core/tailwind-theme.css";
+@import "../../tokens.css";
 
 :root {
   color-scheme: light;
-  --font-geist-sans: Arial, Helvetica, sans-serif;
-  --font-geist-mono: "SFMono-Regular", Consolas, monospace;
-  --canvas: #faf8f3;
-  --surface: #ffffff;
-  --surface-subtle: #f3eee5;
-  --surface-strong: #e9e1d5;
-  --ink: #191816;
-  --ink-secondary: #4a4843;
-  --ink-muted: #747069;
-  --border: #ded7cc;
-  --border-strong: #b8afa2;
-  --action: #b85f45;
-  --action-hover: #994a34;
-  --action-soft: #f5e2da;
+  --font-geist-sans: var(--font-body);
+  --font-geist-mono: var(--font-ui-mono);
+  --canvas: var(--brand-canvas);
+  --surface: var(--color-paper);
+  --surface-subtle: #f2f2f2;
+  --surface-strong: #ececec;
+  --ink: var(--color-near-black);
+  --ink-secondary: var(--brand-ink-secondary);
+  --ink-muted: var(--brand-ink-muted);
+  --border: var(--color-rule);
+  --border-strong: var(--color-rule-strong);
+  --action: var(--color-sunshine);
+  --action-hover: var(--color-sunshine-hover);
+  --action-soft: #f2f2f2;
   --on-action: #ffffff;
   --success: #287a4b;
   --success-soft: #e2f1e8;
   --danger: #b33a3a;
   --danger-soft: #f8e1e1;
-  --focus-ring: rgba(184, 95, 69, 0.3);
+  --focus-ring: var(--color-focus);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --canvas: #171614;
-    --surface: #211f1c;
-    --surface-subtle: #292622;
-    --surface-strong: #34302b;
-    --ink: #faf8f3;
-    --ink-secondary: #cdc6bc;
-    --ink-muted: #9f988e;
-    --border: #403b35;
-    --border-strong: #625b52;
-    --action: #d47b60;
-    --action-hover: #e28c70;
-    --action-soft: #482c24;
-    --on-action: #171614;
+    --color-focus: #f5f5f5;
+    --canvas: #0d0d0d;
+    --surface: var(--color-dark-surface);
+    --surface-subtle: var(--color-dark-subtle);
+    --surface-strong: var(--color-dark-strong);
+    --ink: #f5f5f5;
+    --ink-secondary: var(--color-dark-secondary);
+    --ink-muted: var(--color-dark-muted);
+    --border: var(--color-dark-rule);
+    --border-strong: var(--color-dark-rule-strong);
+    --action: #f5f5f5;
+    --action-hover: #e5e5e5;
+    --action-soft: #1f1f1f;
+    --on-action: #111111;
     --success: #7cc99b;
     --success-soft: #193d2a;
     --danger: #f08a8a;
     --danger-soft: #482323;
-    --focus-ring: rgba(212, 123, 96, 0.35);
-    --tal-canvas: #171614;
-    --tal-surface: #22211e;
-    --tal-subtle: #2c2a26;
-    --tal-ink: #f6f4ee;
-    --tal-secondary: #d5d0c6;
-    --tal-muted: #b9b3a8;
-    --tal-border: #3e3b36;
-    --tal-border-strong: #6f695f;
+    --focus-ring: #f5f5f5;
+    --tal-canvas: #0d0d0d;
+    --tal-surface: var(--color-dark-surface);
+    --tal-subtle: var(--color-dark-subtle);
+    --tal-ink: #f5f5f5;
+    --tal-secondary: var(--color-dark-secondary);
+    --tal-muted: var(--color-dark-muted);
+    --tal-border: var(--color-dark-rule);
+    --tal-border-strong: var(--color-dark-rule-strong);
+    --tal-yellow: #f5f5f5;
+    --tal-yellow-hover: #e5e5e5;
+    --tal-on-accent: #111111;
     --tal-green: #8fd4a8;
     --tal-green-soft: #1b3a28;
     --tal-warning: #f3d48a;
     --tal-warning-soft: #3d3214;
     --tal-red: #f2a3a3;
     --tal-red-soft: #3f2323;
+    --sidebar: #1f1f1f;
   }
 }
 
 /* Chosen Dark, including when the system scheme is light. */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --canvas: #171614;
-  --surface: #211f1c;
-  --surface-subtle: #292622;
-  --surface-strong: #34302b;
-  --ink: #faf8f3;
-  --ink-secondary: #cdc6bc;
-  --ink-muted: #9f988e;
-  --border: #403b35;
-  --border-strong: #625b52;
-  --action: #d47b60;
-  --action-hover: #e28c70;
-  --action-soft: #482c24;
-  --on-action: #171614;
+  --color-focus: #f5f5f5;
+  --canvas: #0d0d0d;
+  --surface: var(--color-dark-surface);
+  --surface-subtle: var(--color-dark-subtle);
+  --surface-strong: var(--color-dark-strong);
+  --ink: #f5f5f5;
+  --ink-secondary: var(--color-dark-secondary);
+  --ink-muted: var(--color-dark-muted);
+  --border: var(--color-dark-rule);
+  --border-strong: var(--color-dark-rule-strong);
+  --action: #f5f5f5;
+  --action-hover: #e5e5e5;
+  --action-soft: #1f1f1f;
+  --on-action: #111111;
   --success: #7cc99b;
   --success-soft: #193d2a;
   --danger: #f08a8a;
   --danger-soft: #482323;
-  --focus-ring: rgba(212, 123, 96, 0.35);
-  --tal-canvas: #171614;
-  --tal-surface: #22211e;
-  --tal-subtle: #2c2a26;
-  --tal-ink: #f6f4ee;
-  --tal-secondary: #d5d0c6;
-  --tal-muted: #b9b3a8;
-  --tal-border: #3e3b36;
-  --tal-border-strong: #6f695f;
+  --focus-ring: #f5f5f5;
+  --tal-canvas: #0d0d0d;
+  --tal-surface: var(--color-dark-surface);
+  --tal-subtle: var(--color-dark-subtle);
+  --tal-ink: #f5f5f5;
+  --tal-secondary: var(--color-dark-secondary);
+  --tal-muted: var(--color-dark-muted);
+  --tal-border: var(--color-dark-rule);
+  --tal-border-strong: var(--color-dark-rule-strong);
+  --tal-yellow: #f5f5f5;
+  --tal-yellow-hover: #e5e5e5;
+  --tal-on-accent: #111111;
   --tal-green: #8fd4a8;
   --tal-green-soft: #1b3a28;
   --tal-warning: #f3d48a;
   --tal-warning-soft: #3d3214;
   --tal-red: #f2a3a3;
   --tal-red-soft: #3f2323;
+  --sidebar: #1f1f1f;
 }
 
 @theme inline {
+  --color-white: #ffffff;
   --color-canvas: var(--canvas);
   --color-surface: var(--surface);
   --color-surface-subtle: var(--surface-subtle);
@@ -127,7 +139,7 @@
   --color-danger-soft: var(--danger-soft);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
-  --font-display: Georgia, "Times New Roman", serif;
+  --font-display: var(--font-body);
   --color-background: var(--tal-surface);
   --color-foreground: var(--tal-ink);
   --color-muted: var(--tal-subtle);
@@ -161,13 +173,17 @@ body {
   overflow-x: clip;
   background: var(--canvas);
   color: var(--ink);
-  font-family: var(--font-geist-sans), sans-serif;
+  font-family: var(--font-body);
+}
+
+.bg-tal-yellow {
+  color: var(--tal-on-accent);
 }
 
 :focus-visible {
-  outline: 2px solid var(--action);
+  outline: 2px solid var(--color-focus);
   outline-offset: 3px;
-  box-shadow: 0 0 0 3px var(--focus-ring);
+  box-shadow: none;
 }
 
 .tal-composer-input:focus-visible {
@@ -195,28 +211,29 @@ body {
   }
 }
 
-/* TAL proof-led product workspace */
+/* Tapsey quiet chat workspace */
 :root {
-  --tal-canvas: #f5f5f2;
-  --tal-surface: #ffffff;
-  --tal-subtle: #ecece8;
-  --tal-ink: #141413;
-  --tal-secondary: #4f4f4a;
-  --tal-muted: #6e6e68;
-  --tal-border: #d8d8d2;
-  --tal-border-strong: #a9a9a2;
-  --tal-yellow: #ffd400;
-  --tal-yellow-hover: #e9c200;
+  --tal-canvas: var(--brand-canvas);
+  --tal-surface: var(--color-paper);
+  --tal-subtle: #f2f2f2;
+  --tal-ink: var(--color-near-black);
+  --tal-secondary: var(--brand-ink-secondary);
+  --tal-muted: var(--brand-ink-muted);
+  --tal-border: var(--color-rule);
+  --tal-border-strong: var(--color-rule-strong);
+  --tal-yellow: var(--color-sunshine);
+  --tal-yellow-hover: var(--color-sunshine-hover);
+  --tal-on-accent: #ffffff;
   --tal-green: #247b46;
   --tal-green-soft: #e2f1e7;
   --tal-warning: #785900;
   --tal-warning-soft: #fff3c2;
   --tal-red: #a92f2f;
   --tal-red-soft: #f7e2e2;
-  --sidebar: var(--tal-ink);
-  --sidebar-foreground: var(--tal-surface);
+  --sidebar: #f2f2f2;
+  --sidebar-foreground: var(--tal-ink);
   --sidebar-primary: var(--tal-yellow);
-  --sidebar-primary-foreground: var(--tal-ink);
+  --sidebar-primary-foreground: var(--tal-on-accent);
   --sidebar-accent: var(--tal-secondary);
   --sidebar-accent-foreground: var(--tal-surface);
   --sidebar-border: var(--tal-secondary);
@@ -239,6 +256,7 @@ body {
   --color-tal-border-strong: var(--tal-border-strong);
   --color-tal-yellow: var(--tal-yellow);
   --color-tal-yellow-hover: var(--tal-yellow-hover);
+  --color-tal-on-accent: var(--tal-on-accent);
   --color-tal-green: var(--tal-green);
   --color-tal-green-soft: var(--tal-green-soft);
   --color-tal-warning: var(--tal-warning);
@@ -254,9 +272,21 @@ body {
 }
 
 .tal-skeleton {
-  background: linear-gradient(90deg, var(--tal-subtle) 25%, #deded8 50%, var(--tal-subtle) 75%);
+  background: linear-gradient(90deg, var(--tal-subtle) 25%, #e5e5e5 50%, var(--tal-subtle) 75%);
   background-size: 200% 100%;
   animation: tal-skeleton 1.4s ease-in-out infinite;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .tal-skeleton {
+    background: linear-gradient(90deg, var(--tal-subtle) 25%, #2a2a2a 50%, var(--tal-subtle) 75%);
+    background-size: 200% 100%;
+  }
+}
+
+:root[data-theme="dark"] .tal-skeleton {
+  background: linear-gradient(90deg, var(--tal-subtle) 25%, #2a2a2a 50%, var(--tal-subtle) 75%);
+  background-size: 200% 100%;
 }
 
 @keyframes tal-spin {

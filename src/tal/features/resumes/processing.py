@@ -1,3 +1,4 @@
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -27,6 +28,13 @@ DOCX_CONTENT_TYPE = (
     "application/vnd.openxmlformats-officedocument."
     "wordprocessingml.document"
 )
+RESUME_PROCESSING_STALE = timedelta(minutes=2)
+
+
+def resume_processing_is_stale(updated_at: datetime, *, now: datetime | None = None) -> bool:
+    moment = now or datetime.now(UTC)
+    stamp = updated_at if updated_at.tzinfo is not None else updated_at.replace(tzinfo=UTC)
+    return moment - stamp > RESUME_PROCESSING_STALE
 
 
 async def save_extracted_document(
@@ -71,13 +79,17 @@ async def process_resume(
             await session.commit()
         return
 
+    if resume.status == ResumeStatus.PROCESSING and not resume_processing_is_stale(
+        resume.updated_at
+    ):
+        return
+
     storage_key=resume.storage_key
     content_type=resume.content_type
 
     resume.status=ResumeStatus.PROCESSING
     await session.commit()
     try:
-
         data=await storage.download(
             storage_key=storage_key,
         )
@@ -85,23 +97,31 @@ async def process_resume(
             document=extract_pdf(data)
         elif content_type==DOCX_CONTENT_TYPE:
             document=extract_docx(data)
-
         else:
             raise ResumeExtractionError()
 
-    except (ResumeExtractionError, ResumeTextNotFoundError):
-        resume.status = ResumeStatus.FAILED
+        await save_extracted_document(
+            resume_id=resume.id,
+            document=document,
+            session=session,
+        )
+        resume.status=ResumeStatus.READY
+        await save_tal_cv(session, resume.user_id, resume.id)
         await session.commit()
+    except (ResumeExtractionError, ResumeTextNotFoundError):
+        await session.rollback()
+        failed = await session.get(Resume, resume_id)
+        if failed is not None:
+            failed.status = ResumeStatus.FAILED
+            await session.commit()
         raise
-
-    await save_extracted_document(
-        resume_id=resume.id,
-        document=document,
-        session=session,
-    )
-    resume.status=ResumeStatus.READY
-    await save_tal_cv(session, resume.user_id, resume.id)
-    await session.commit()
+    except Exception:
+        await session.rollback()
+        failed = await session.get(Resume, resume_id)
+        if failed is not None:
+            failed.status = ResumeStatus.FAILED
+            await session.commit()
+        raise
     if evidence_extractor is not None:
         await extract_resume_evidence(
             resume_id=resume.id,

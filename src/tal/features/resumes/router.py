@@ -22,7 +22,8 @@ from tal.features.resumes.evidence import (
 from tal.features.resumes.evidence_client_factory import (
     create_configured_evidence_extractor,
 )
-from tal.features.resumes.processing import process_resume
+from tal.features.resumes.models import ResumeStatus
+from tal.features.resumes.processing import process_resume, resume_processing_is_stale
 from tal.features.resumes.schemas import (
     ResumeEvidenceCorrection,
     ResumeEvidenceRead,
@@ -61,6 +62,7 @@ async def _queue_waiting_evaluations(
             logger.exception("Could not queue evaluation %s after evidence review", evaluation_id)
 
 
+@router.get("", response_model=list[ResumeRead], include_in_schema=False)
 @router.get("/", response_model=list[ResumeRead])
 async def list_resumes(
     session: Annotated[AsyncSession, Depends(get_db_session)],
@@ -73,6 +75,12 @@ async def list_resumes(
     return [ResumeRead.model_validate(resume) for resume in resumes]
 
 
+@router.post(
+    "",
+    response_model=ResumeRead,
+    status_code=status.HTTP_201_CREATED,
+    include_in_schema=False,
+)
 @router.post("/", response_model=ResumeRead, status_code=status.HTTP_201_CREATED)
 async def upload_resume(
     session: Annotated[AsyncSession, Depends(get_db_session)],
@@ -117,7 +125,22 @@ async def get_resume(
     resume_id:UUID,
      session: Annotated[AsyncSession, Depends(get_db_session)],
      current_user: Annotated[User, Depends(get_current_user)],
+     storage: Annotated[StorageBackend, Depends(get_resume_storage)],
 )->ResumeRead:
+    resume = await session.scalar(
+        select(Resume).where(Resume.id == resume_id, Resume.user_id == current_user.id)
+    )
+    if (
+        resume is not None
+        and resume.status == ResumeStatus.PROCESSING
+        and resume_processing_is_stale(resume.updated_at)
+    ):
+        try:
+            await process_resume(resume_id=resume.id, session=session, storage=storage)
+        except DomainError:
+            logger.info("Stale résumé %s could not be recovered", resume.id)
+        except Exception:
+            logger.exception("Stale résumé %s recovery failed", resume.id)
     return await get_resume_by_id(resume_id,current_user.id,session)
 
 
@@ -168,6 +191,9 @@ async def correct_evidence(
         session=session
     )
     await save_tal_cv(session, current_user.id, evidence.resume_id)
+    from tal.features.evaluations.service import invalidate_ready_evaluations
+
+    await invalidate_ready_evaluations(session, current_user.id, evidence.resume_id)
     await session.commit()
     await _queue_waiting_evaluations(session, current_user.id, evidence.resume_id)
 
@@ -189,7 +215,9 @@ async def review_evidence(
         evidence_id=evidence_id, user_id=current_user.id, status=payload.status, session=session
     )
     await save_tal_cv(session, current_user.id, evidence.resume_id)
+    from tal.features.evaluations.service import invalidate_ready_evaluations
+
+    await invalidate_ready_evaluations(session, current_user.id, evidence.resume_id)
     await session.commit()
-    if payload.status.value == "confirmed":
-        await _queue_waiting_evaluations(session, current_user.id, evidence.resume_id)
+    await _queue_waiting_evaluations(session, current_user.id, evidence.resume_id)
     return ResumeEvidenceRead.model_validate(evidence)

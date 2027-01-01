@@ -4,7 +4,7 @@ from typing import Annotated
 from uuid import UUID
 
 import jwt
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -40,7 +40,7 @@ async def resume_chat_context(resume_id: UUID, session: AsyncSession) -> tuple[s
         select(ResumeEvidence)
         .where(
             ResumeEvidence.resume_id == resume_id,
-            ResumeEvidence.status != EvidenceStatus.REJECTED,
+            ResumeEvidence.status.in_((EvidenceStatus.CONFIRMED, EvidenceStatus.CORRECTED)),
         )
         .order_by(ResumeEvidence.created_at, ResumeEvidence.id)
     )
@@ -138,6 +138,27 @@ async def set_conversation_title(
     await session.commit()
     await session.refresh(conversation)
     return conversation
+
+
+@router.get("/{conversation_id}/internal/access", include_in_schema=False, status_code=204)
+async def internal_chat_access(
+    conversation_id: UUID,
+    user_id: Annotated[UUID, Depends(internal_user_id)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> Response:
+    allowed = await session.scalar(
+        select(Conversation.id)
+        .join(User, User.id == Conversation.user_id)
+        .where(
+            Conversation.id == conversation_id,
+            Conversation.user_id == user_id,
+            Conversation.deleted_at.is_(None),
+            User.is_active.is_(True),
+        )
+    )
+    if allowed is None:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    return Response(status_code=204)
 
 
 @router.get("/{conversation_id}/internal/context", include_in_schema=False)
