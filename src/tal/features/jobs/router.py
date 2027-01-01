@@ -132,6 +132,37 @@ async def chat_search(
     )
 
 
+def chat_tool_user_id(
+    x_tal_chat_tool_key: str | None, x_tal_user_id: str | None
+) -> UUID:
+    if not x_tal_chat_tool_key or not secrets.compare_digest(
+        x_tal_chat_tool_key, settings.chat_tool_secret.get_secret_value()
+    ):
+        raise HTTPException(status_code=404, detail="Not found")
+    if not x_tal_user_id:
+        raise HTTPException(status_code=400, detail="Missing user")
+    try:
+        return UUID(x_tal_user_id)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail="Invalid user") from error
+
+
+@router.post("/internal/watch", response_model=BoardRead, include_in_schema=False)
+async def internal_watch(
+    payload: WatchCreate,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    x_tal_chat_tool_key: Annotated[str | None, Header()] = None,
+    x_tal_user_id: Annotated[str | None, Header()] = None,
+) -> BoardRead:
+    user_id = chat_tool_user_id(x_tal_chat_tool_key, x_tal_user_id)
+    if await session.get(User, user_id) is None:
+        raise HTTPException(status_code=400, detail="Invalid user")
+    try:
+        return board_read(await service.watch_board(session, user_id, payload.board_url))
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+
+
 @router.post("/internal/chat-search", response_model=ChatSearchResponse, include_in_schema=False)
 async def internal_chat_search(
     payload: ChatSearchRequest,

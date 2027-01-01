@@ -1,5 +1,6 @@
 {
   "dependencies": {
+    "@ai-sdk/openai": "^4.0.145",
     "@ai-sdk/provider": "^4.0.39",
     "@cloudflare/ai-chat": "^0.12.3",
     "@neon/config": "^1.14.4",

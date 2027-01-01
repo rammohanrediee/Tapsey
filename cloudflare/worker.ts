@@ -2,21 +2,36 @@ import { DurableObject } from "cloudflare:workers";
 import { AIChatAgent } from "@cloudflare/ai-chat";
 import { routeAgentRequest } from "agents/routing";
 import type { Connection, WSMessage } from "agents";
+import { createOpenAI } from "@ai-sdk/openai";
 import { createAI } from "agents/models/ai-sdk";
-import { convertToModelMessages, generateText, isStepCount, Output, pruneMessages, streamText, tool } from "ai";
+import { convertToModelMessages, createUIMessageStream, createUIMessageStreamResponse, generateText, isStepCount, Output, pruneMessages, streamText, tool } from "ai";
 import { z } from "zod";
+import {
+  chatContextRefreshRequested,
+  extractBoardUrlCandidate,
+  isBoardWatchRequest,
+  loadTurnContext,
+} from "./chat-turn";
 
 const PORT = 8000;
 // The FastAPI process from the local README. wrangler dev cannot reach the
 // host Postgres through the API container's localhost, so loopback chat uses this.
 const LOCAL_DEV_API_ORIGIN = "http://127.0.0.1:8000";
-const INACTIVITY_TIMEOUT_MS = 15 * 60 * 1000;
-const CONTAINER_HEALTH_CACHE_MS = 30 * 1000;
-const CHAT_MODEL = "@cf/zai-org/glm-4.7-flash";
-// GLM-4.7-Flash writes reasoning_content before the answer. Leave it on and a
-// short greeting uses the whole token budget on hidden reasoning, so the UI
-// gets no text part and looks like the model never replied.
-const CHAT_PROVIDER_OPTIONS = {
+// Longer than the 15-minute scan cron so a late cron cannot stop the container
+// before the next one. Google sign-in cannot redirect until this container is up.
+const INACTIVITY_TIMEOUT_MS = 45 * 60 * 1000;
+// The account chooser takes longer than a few seconds. Keep the last healthy
+// result so the OAuth callback does not wait on another startup probe.
+const CONTAINER_HEALTH_CACHE_MS = 10 * 60 * 1000;
+const CHAT_CONTEXT_TIMEOUT_MS = 15_000;
+const LUNA_CHAT_MODEL = "gpt-5.6-luna";
+const FALLBACK_CHAT_MODEL = "@cf/zai-org/glm-4.7-flash";
+// GPT-5.6 Luna can spend the short chat budget on reasoning. Keep effort at none
+// so tool calls and visible answers still fit. GLM fallback uses the same idea.
+const LUNA_PROVIDER_OPTIONS = {
+  openai: { reasoningEffort: "none" },
+} as const;
+const FALLBACK_PROVIDER_OPTIONS = {
   cloudflare: { reasoningEffort: null },
 } as const;
 
@@ -34,12 +49,34 @@ const REQUIRED_SETTINGS = [
 ] as const;
 
 interface Env extends Cloudflare.Env {
+  WORKER_VERSION?: { id: string };
   DATABASE_URL_UNPOOLED?: string;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
   GOOGLE_REDIRECT_URI?: string;
   GOOGLE_RESPONSE_MODE?: string;
   CLOUDFLARE_AI_API_TOKEN?: string;
+  OPENAI_API_KEY?: string;
+  TYPESAFE_API_KEY?: string;
+  TYPESAFE_MODEL?: string;
+}
+
+function usableSecret(value: string | undefined): value is string {
+  const cleaned = value?.trim() ?? "";
+  return cleaned.length > 0 && !cleaned.startsWith("replace-with-");
+}
+
+function chatModelSelection(env: Env) {
+  if (usableSecret(env.OPENAI_API_KEY)) {
+    return {
+      model: createOpenAI({ apiKey: env.OPENAI_API_KEY })(LUNA_CHAT_MODEL),
+      providerOptions: LUNA_PROVIDER_OPTIONS,
+    };
+  }
+  return {
+    model: createAI({ binding: env.AI })(FALLBACK_CHAT_MODEL),
+    providerOptions: FALLBACK_PROVIDER_OPTIONS,
+  };
 }
 
 interface ChatClaims {
@@ -192,17 +229,63 @@ async function talApi(
   );
 }
 
+type ChatContext = { resume: { filename: string; text: string } | null; memories: CareerMemory[] };
+type ChatContextLoad = { ok: true; context: ChatContext } | { ok: false; status: number };
+
 export class TalChatAgent extends AIChatAgent<Env> {
+  private chatContext?: { promise: Promise<ChatContextLoad>; settled: boolean };
+
   async onConnect(connection: Connection<{ exp: number }>, ctx: { request: Request }) {
     const token = extractChatToken(ctx.request);
     const claims = token && await verifyChatToken(token, this.env.JWT_SECRET_KEY);
     if (!claims) { connection.close(1008, "Unauthorized"); return; }
     connection.setState({ exp: claims.exp });
-    await this.ctx.storage.delete("resume");
-    await this.ctx.storage.put<ChatAuth>("chatAuth", { sub: claims.sub, cid: claims.cid, exp: claims.exp });
+    const auth = { sub: claims.sub, cid: claims.cid, exp: claims.exp };
     const localApi = ctx.request.headers.get("X-Tal-Local-Api");
-    if (localApi === LOCAL_DEV_API_ORIGIN) {
-      await this.ctx.storage.put("localApiOrigin", localApi);
+    const apiOrigin = localApi === LOCAL_DEV_API_ORIGIN ? localApi : undefined;
+    // The upgrade waits for this method. Start the container read now so the
+    // first message can join it instead of waiting until after the socket opens.
+    this.startChatContext(auth, apiOrigin);
+    await this.ctx.storage.delete("resume");
+    await this.ctx.storage.put<ChatAuth>("chatAuth", auth);
+    if (apiOrigin) await this.ctx.storage.put("localApiOrigin", apiOrigin);
+  }
+
+  private startChatContext(auth: ChatAuth, apiOrigin: string | undefined): void {
+    const promise = this.fetchChatContext(auth, apiOrigin);
+    const tracked = promise.then((result) => {
+      if (this.chatContext?.promise === tracked) this.chatContext.settled = true;
+      if (!result.ok && result.status === 401) this.closeUnauthorizedSockets();
+      return result;
+    });
+    this.chatContext = { promise: tracked, settled: false };
+    this.ctx.waitUntil(tracked.then(() => undefined, () => undefined));
+  }
+
+  private closeUnauthorizedSockets(): void {
+    try {
+      for (const socket of this.ctx.getWebSockets()) socket.close(1008, "Unauthorized");
+    } catch {
+      // The socket may not be registered yet. The message turn still returns 401.
+    }
+  }
+
+  private async fetchChatContext(auth: ChatAuth, apiOrigin: string | undefined): Promise<ChatContextLoad> {
+    try {
+      const response = await talApi(
+        this.env, `/api/v1/conversations/${auth.cid}/internal/context`, auth.sub,
+        { signal: AbortSignal.timeout(CHAT_CONTEXT_TIMEOUT_MS) },
+        apiOrigin,
+      );
+      if (!response.ok) {
+        await response.body?.cancel();
+        return { ok: false, status: response.status === 404 ? 401 : 503 };
+      }
+      const context = await response.json() as ChatContext;
+      return { ok: true, context };
+    } catch {
+      console.error("Tapsey chat context unavailable");
+      return { ok: false, status: 503 };
     }
   }
 
@@ -228,9 +311,9 @@ export class TalChatAgent extends AIChatAgent<Env> {
     auth: ChatAuth, userText: string, approved: CareerMemory[],
   ): Promise<void> {
     try {
-      const ai = createAI({ binding: this.env.AI });
+      const selected = chatModelSelection(this.env);
       const result = await generateText({
-        model: ai("@cf/meta/llama-3.3-70b-instruct-fp8-fast"),
+        model: selected.model,
         output: Output.object({ schema: memorySuggestions }),
         system: [
           "Identify at most two stable, career-related facts explicitly stated by the user in the new message.",
@@ -241,7 +324,7 @@ export class TalChatAgent extends AIChatAgent<Env> {
         ].join(" "),
         prompt: JSON.stringify({ new_user_message: userText.slice(0, 2000), approved_memories: approved }),
         maxOutputTokens: 450,
-        providerOptions: CHAT_PROVIDER_OPTIONS,
+        providerOptions: selected.providerOptions,
       });
       if (result.output.proposals.length === 0) return;
       const response = await talApi(this.env, "/api/v1/memories/internal/suggestions", auth.sub, {
@@ -258,32 +341,84 @@ export class TalChatAgent extends AIChatAgent<Env> {
     }
   }
 
-  async onChatMessage() {
-    const ai = createAI({ binding: this.env.AI });
-    await this.ctx.storage.delete("resume");
+  async onChatMessage(_onFinish?: unknown, options?: { body?: unknown }) {
     const auth = await this.resolveChatAuth();
     const userId = auth?.sub;
     const incoming = lastUserText(this.messages);
     if (!auth) return new Response("Unauthorized", { status: 401 });
+    if (isSmallTalk(incoming)) {
+      const id = crypto.randomUUID();
+      const stream = createUIMessageStream({
+        execute: ({ writer }) => {
+          writer.write({ type: "text-start", id });
+          writer.write({ type: "text-delta", id, delta: "Hi! I can help you find roles or review your résumé. What would you like to work on?" });
+          writer.write({ type: "text-end", id });
+        },
+      });
+      return createUIMessageStreamResponse({ stream });
+    }
     const apiOrigin = await this.chatApiOrigin();
-    let context: { resume: { filename: string; text: string } | null; memories: CareerMemory[] };
+    if (isBoardWatchRequest(incoming)) {
+      const boardUrl = extractBoardUrlCandidate(incoming);
+      let reply = "Paste a public company board URL and I can follow it for you.";
+      if (boardUrl) {
+        try {
+          const response = await talApi(this.env, "/api/v1/jobs/internal/watch", auth.sub, {
+            method: "POST",
+            body: JSON.stringify({ board_url: boardUrl }),
+            signal: AbortSignal.timeout(15_000),
+          }, apiOrigin);
+          if (response.ok) {
+            const board = await response.json() as { company_name?: string; board_url?: string };
+            const company = board.company_name?.trim() || "that company";
+            reply = `Watching ${company}. Open roles from this board will appear on Jobs after the next scan.`;
+          } else {
+            const detail = await response.json().catch(() => ({})) as { detail?: string };
+            reply = typeof detail.detail === "string" && detail.detail
+              ? detail.detail
+              : "I could not follow that board URL. Use a public Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Recruitee, JazzHR, or Jobvite company board.";
+          }
+        } catch {
+          reply = "I could not follow that board URL just now. Try again in a moment.";
+        }
+      }
+      const id = crypto.randomUUID();
+      const stream = createUIMessageStream({
+        execute: ({ writer }) => {
+          writer.write({ type: "text-start", id });
+          writer.write({ type: "text-delta", id, delta: reply });
+          writer.write({ type: "text-end", id });
+        },
+      });
+      return createUIMessageStreamResponse({ stream });
+    }
+    const selected = chatModelSelection(this.env);
+    const refresh = chatContextRefreshRequested(options?.body);
+    const prefetch = this.chatContext;
+    const contextPromise = loadTurnContext({
+      prefetch: prefetch?.promise,
+      prefetchState: prefetch ? (prefetch.settled ? "settled" : "pending") : "missing",
+      refresh,
+      load: () => this.fetchChatContext(auth, apiOrigin),
+    });
+    const messagesPromise = convertToModelMessages(this.messages);
+    let loaded: ChatContextLoad;
+    let converted: Awaited<ReturnType<typeof convertToModelMessages>>;
     try {
-      const response = await talApi(
-        this.env, `/api/v1/conversations/${auth.cid}/internal/context`, auth.sub,
-        { signal: AbortSignal.timeout(5_000) },
-        apiOrigin,
-      );
-      if (!response.ok) return new Response("Chat unavailable", { status: response.status === 404 ? 401 : 503 });
-      context = await response.json() as typeof context;
+      [loaded, converted] = await Promise.all([contextPromise, messagesPromise]);
     } catch {
       console.error("Tapsey chat context unavailable");
       return new Response("Chat unavailable", { status: 503 });
     }
+    if (!loaded.ok) {
+      return new Response(loaded.status === 401 ? "Unauthorized" : "Chat unavailable", { status: loaded.status });
+    }
+    const context = loaded.context;
     const resume = context.resume;
     const approvedMemories = context.memories;
-    if (auth && incoming && !isSmallTalk(incoming)) {
-      this.ctx.waitUntil(this.suggestCareerMemories(auth, incoming, approvedMemories));
-    }
+    const scheduleMemories = () => {
+      if (incoming) this.ctx.waitUntil(this.suggestCareerMemories(auth, incoming, approvedMemories));
+    };
     const memoryContext = approvedMemories.length
       ? `User-approved career memories (may be outdated; the current user's words take precedence):\n${approvedMemories.map((memory) => `- ${memory.category}: ${memory.text}`).join("\n")}`
       : "No approved career memories are saved.";
@@ -291,6 +426,7 @@ export class TalChatAgent extends AIChatAgent<Env> {
       "You are Tapsey, a job-search copilot. Always reply with helpful text.",
       "Short greetings get one or two sentences. Invite a job search or a résumé. Do not invent jobs.",
       "When the user asks about roles, companies, locations, or fit, call search_jobs before you answer. Never invent job URLs, companies, or fit scores.",
+      "When the user pastes a public company board URL or asks you to watch, add, or follow a company board, call watch_board with that URL. Do not invent a watch result.",
       "When the user attaches a résumé or asks you to analyze one, read the attached résumé and call get_profile_summary. Summarize only skills and experience that appear there.",
       "fit_score is 0-5 from résumé skills found in the posting. It is not a hiring probability.",
       "For every job you mention, write one evidence sentence that states the tool's fit_score and why: name matched_skills that support it, and name one item from jd_skills_missing_from_resume when that list is not empty.",
@@ -362,6 +498,25 @@ export class TalChatAgent extends AIChatAgent<Env> {
       },
     });
 
+    const watchBoard = tool({
+      description: "Follow a public company career board URL for the signed-in user. Use this when they paste a Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Recruitee, JazzHR, or Jobvite board URL or ask to watch that board.",
+      inputSchema: z.object({
+        board_url: z.string().url().max(2048),
+      }),
+      execute: async ({ board_url }) => {
+        if (!userId) return { error: "Not authenticated" };
+        const response = await talApi(this.env, "/api/v1/jobs/internal/watch", userId, {
+          method: "POST",
+          body: JSON.stringify({ board_url }),
+        }, apiOrigin);
+        if (!response.ok) {
+          const detail = await response.json().catch(() => ({})) as { detail?: string };
+          return { error: detail.detail || "Could not watch that board", status: response.status };
+        }
+        return response.json();
+      },
+    });
+
     const profileSummary = tool({
       description: "Read the user's confirmed résumé skills and highlights before analyzing a résumé or explaining a fit score.",
       inputSchema: z.object({}),
@@ -383,29 +538,15 @@ export class TalChatAgent extends AIChatAgent<Env> {
     });
 
     const modelMessages = pruneMessages({
-      messages: await convertToModelMessages(this.messages),
+      messages: converted,
       toolCalls: "before-last-2-messages",
     });
     const jobSearchRequest = isJobSearchRequest(incoming);
-    // Greetings should not wait on job-search tools or the API container.
-    if (isSmallTalk(incoming)) {
-      const greeting = streamText({
-        model: ai(CHAT_MODEL),
-        system: resume
-          ? `You are Tapsey, a job-search copilot. Reply to this greeting in one or two short sentences. A résumé named ${resume.filename.replace(/[\r\n]+/g, " ")} is already attached; say you can analyze it or rank roles against it. Do not invent jobs or fit scores.\n${memoryContext}`
-          : `You are Tapsey, a job-search copilot. Reply to this greeting in one or two short sentences. Invite the user to ask about roles or attach a résumé. Do not invent jobs or fit scores.\n${memoryContext}`,
-        messages: modelMessages,
-        maxOutputTokens: 400,
-        providerOptions: CHAT_PROVIDER_OPTIONS,
-      });
-      return greeting.toUIMessageStreamResponse();
-    }
-
     try {
       const result = streamText({
-        model: ai(CHAT_MODEL),
+        model: selected.model,
         system,
-        tools: { search_jobs: searchJobs, get_profile_summary: profileSummary },
+        tools: { search_jobs: searchJobs, get_profile_summary: profileSummary, watch_board: watchBoard },
         stopWhen: isStepCount(jobSearchRequest ? 2 : 3),
         prepareStep: ({ stepNumber }) => {
           if (!jobSearchRequest) return {};
@@ -415,17 +556,19 @@ export class TalChatAgent extends AIChatAgent<Env> {
         },
         messages: modelMessages,
         maxOutputTokens: 800,
-        providerOptions: CHAT_PROVIDER_OPTIONS,
+        providerOptions: selected.providerOptions,
+        onFinish: scheduleMemories,
       });
       return result.toUIMessageStreamResponse();
     } catch (primaryError) {
       console.error("Tapsey chat primary model failed", primaryError);
       const fallback = streamText({
-        model: ai("@cf/meta/llama-3.3-70b-instruct-fp8-fast"),
+        model: createAI({ binding: this.env.AI })(FALLBACK_CHAT_MODEL),
         system,
         messages: modelMessages,
         maxOutputTokens: 800,
-        providerOptions: CHAT_PROVIDER_OPTIONS,
+        providerOptions: FALLBACK_PROVIDER_OPTIONS,
+        onFinish: scheduleMemories,
       });
       return fallback.toUIMessageStreamResponse();
     }
@@ -472,6 +615,7 @@ export class TalContainer extends DurableObject<Env> {
     const image = container.images.base;
     // Containers keep their initial environment until restarted, including rotated secrets.
     const envValues = {
+      workerVersion: this.env.WORKER_VERSION?.id,
       ...Object.fromEntries(REQUIRED_SETTINGS.map((name) => [name, this.env[name]])),
       DATABASE_URL_UNPOOLED: this.env.DATABASE_URL_UNPOOLED,
       GOOGLE_CLIENT_ID: this.env.GOOGLE_CLIENT_ID,
@@ -480,6 +624,9 @@ export class TalContainer extends DurableObject<Env> {
       GOOGLE_RESPONSE_MODE: this.env.GOOGLE_RESPONSE_MODE,
       FRONTEND_URL: this.env.FRONTEND_URL,
       CLOUDFLARE_AI_API_TOKEN: this.env.CLOUDFLARE_AI_API_TOKEN,
+      OPENAI_API_KEY: this.env.OPENAI_API_KEY,
+      TYPESAFE_API_KEY: this.env.TYPESAFE_API_KEY,
+      TYPESAFE_MODEL: this.env.TYPESAFE_MODEL,
     };
     const envDigest = await crypto.subtle.digest(
       "SHA-256",
@@ -514,10 +661,22 @@ export class TalContainer extends DurableObject<Env> {
           ...(this.env.GOOGLE_REDIRECT_URI && { GOOGLE_REDIRECT_URI: this.env.GOOGLE_REDIRECT_URI }),
           ...(this.env.GOOGLE_RESPONSE_MODE && { GOOGLE_RESPONSE_MODE: this.env.GOOGLE_RESPONSE_MODE }),
           ...(this.env.FRONTEND_URL && { FRONTEND_URL: this.env.FRONTEND_URL }),
-          ...(this.env.CLOUDFLARE_AI_API_TOKEN && {
-            EVIDENCE_PROVIDER: "cloudflare",
-            EVIDENCE_MODEL: "@cf/zai-org/glm-4.7-flash",
-            CLOUDFLARE_AI_API_TOKEN: this.env.CLOUDFLARE_AI_API_TOKEN,
+          ...(usableSecret(this.env.OPENAI_API_KEY)
+            ? {
+                EVIDENCE_PROVIDER: "openai",
+                EVIDENCE_MODEL: "gpt-5.6-luna",
+                OPENAI_API_KEY: this.env.OPENAI_API_KEY,
+              }
+            : this.env.CLOUDFLARE_AI_API_TOKEN
+              ? {
+                  EVIDENCE_PROVIDER: "cloudflare",
+                  EVIDENCE_MODEL: "@cf/zai-org/glm-4.7-flash",
+                  CLOUDFLARE_AI_API_TOKEN: this.env.CLOUDFLARE_AI_API_TOKEN,
+                }
+              : {}),
+          ...(usableSecret(this.env.TYPESAFE_API_KEY) && {
+            TYPESAFE_API_KEY: this.env.TYPESAFE_API_KEY,
+            TYPESAFE_MODEL: this.env.TYPESAFE_MODEL || "jev-latest",
           }),
         },
       });
@@ -596,18 +755,8 @@ export default {
         if (!claims || claims.cid !== route.name) {
           return new Response("Unauthorized", { status: 401 });
         }
-        try {
-          const active = await talApi(
-            env, `/api/v1/conversations/${claims.cid}/internal/context`, claims.sub,
-            { signal: AbortSignal.timeout(5_000) },
-            localDevApiOrigin(new URL(candidate.url)),
-          );
-          const status = active.status;
-          await active.body?.cancel();
-          if (status !== 200) return new Response("Unauthorized", { status: status === 404 ? 401 : 503 });
-        } catch {
-          return new Response("Chat unavailable", { status: 503 });
-        }
+        // Ownership is checked by the context load started in onConnect.
+        // Waiting for it here kept the socket in "Connecting" for a full container round trip.
         const url = new URL(candidate.url);
         url.searchParams.delete("token");
         const forwarded = new Request(url, candidate);
