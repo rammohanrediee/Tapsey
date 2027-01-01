@@ -25,6 +25,7 @@ class TalCVRead(BaseModel):
     created_at: datetime
 
 
+@router.get("", response_model=list[TalCVRead], include_in_schema=False)
 @router.get("/", response_model=list[TalCVRead])
 async def list_tal_cvs(
     user: Annotated[User, Depends(get_current_user)],
