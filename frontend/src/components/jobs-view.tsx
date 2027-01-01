@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { ArrowUpRight, RefreshCw, Search, X } from "lucide-react";
+import Link from "next/link";
+import { ArrowUpRight, RefreshCw, Search } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import styles from "./jobs-view.module.css";
 
@@ -51,7 +52,6 @@ export default function JobsView() {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [moreLoading, setMoreLoading] = useState(false);
-  const [boardUrl, setBoardUrl] = useState("");
   const [query, setQuery] = useState("");
   const [location, setLocation] = useState("");
   const [workMode, setWorkMode] = useState("");
@@ -140,18 +140,6 @@ export default function JobsView() {
     } finally { setMoreLoading(false); }
   }
 
-  async function addBoard(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setBusy(true); setError(""); setScanResult("");
-    try {
-      await jobsApi("/boards", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ board_url: boardUrl }) });
-      setBoardUrl("");
-      await refresh();
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not add board.");
-    } finally { setBusy(false); }
-  }
-
   async function scan() {
     setBusy(true); setError(""); setScanResult("");
     try {
@@ -166,39 +154,14 @@ export default function JobsView() {
     } finally { setBusy(false); }
   }
 
-  async function removeBoard(id: string) {
-    setBusy(true); setError("");
-    try {
-      await jobsApi(`/boards/${id}`, { method: "DELETE" });
-      await refresh();
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not remove board.");
-    } finally { setBusy(false); }
-  }
-
   return <div className={styles.page}>
     <header className={styles.header}>
-      <div><h1>Live roles, ready to explore.</h1><p>Browse public openings from company career boards. Tapsey checks the shared feed daily.</p></div>
+      <div><h1>Jobs</h1><p>Browse public openings from company career boards. Tapsey checks the shared feed daily. To follow another company board, paste its public URL in chat.</p><p className={styles.evaluateLink}><Link href="/evaluations">Evaluate a job</Link></p></div>
       {boards.length > 0 && <button type="button" onClick={() => void scan()} disabled={busy} className={styles.scanButton}><RefreshCw size={16} aria-hidden="true" />{busy ? "Working…" : "Refresh watched"}</button>}
     </header>
     <div className={styles.body}>
       {error && <p role="alert" className={styles.error}>{error}</p>}
       {scanResult && <p role="status" className={styles.success}>{scanResult}</p>}
-      <section className={styles.watchPanel} aria-labelledby="watch-heading">
-        <div className={styles.sectionTitle}><h2>Public sources</h2><span>{catalog.length}</span></div>
-        <p className={styles.sourceIntro}>Open roles from these company boards appear for every signed-in user.</p>
-        {catalog.length > 0 && <div className={styles.sourceList}>{catalog.map((board) => <a key={board.id} href={board.board_url} target="_blank" rel="noopener noreferrer">{board.company_name}<ArrowUpRight size={13} aria-hidden="true" /></a>)}</div>}
-        <div className={styles.sectionTitle}><h2 id="watch-heading">Watch another board</h2><span>{boards.length}</span></div>
-        <form onSubmit={(event) => void addBoard(event)} className={styles.addForm}>
-          <label htmlFor="board-url">Company board URL</label>
-          <div><input id="board-url" type="url" required placeholder="https://jobs.ashbyhq.com/company" value={boardUrl} onChange={(event) => setBoardUrl(event.target.value)} /><button type="submit" disabled={busy}>Add board</button></div>
-          <p>Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Recruitee, JazzHR, and Jobvite public company boards are supported. iCIMS and Workday need further validation.</p>
-        </form>
-        {loading ? <p className={styles.empty}>Loading boards…</p> : boards.length === 0 ? null : <ul className={styles.boardList}>{boards.map((board) => <li key={board.id}>
-          <div><strong>{board.company_name}</strong><span>{board.provider} · {dateLabel(board.last_scanned_at)}</span>{board.last_error && <small role="status">Last scan failed: {board.last_error}</small>}</div>
-          <button type="button" aria-label={`Stop watching ${board.company_name}`} title="Stop watching" onClick={() => void removeBoard(board.id)} disabled={busy}><X size={17} /></button>
-        </li>)}</ul>}
-      </section>
       <section className={styles.results} aria-labelledby="results-heading">
         <div className={styles.sectionTitle}><h2 id="results-heading">Open roles</h2><span>{jobs.length}</span></div>
         <div className={styles.filters}>
@@ -211,7 +174,7 @@ export default function JobsView() {
         </div>
         <div className={styles.filterActions}>
           <details className={styles.advancedFilters}>
-            <summary>Advanced filters</summary>
+            <summary>More filters</summary>
             <div className={styles.advancedGrid}>
               <label>Job type<select value={advanced.employmentType} onChange={(event) => updateAdvanced("employmentType", event.target.value)}><option value="">Any job type</option>{(facets.employment_types || []).map((value) => <option key={value}>{value}</option>)}</select></label>
               <label>Contract arrangement<select value={advanced.contractType} onChange={(event) => updateAdvanced("contractType", event.target.value)}><option value="">Any arrangement</option>{(facets.contract_types || []).map((value) => <option key={value}>{value}</option>)}</select></label>

@@ -2,12 +2,18 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 
 export default function LoginPage() {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    // Wake the API before Continue with Google. That navigation cannot redirect
+    // until the container answers, so a cold start overlaps with this page.
+    void fetch("/backend/api/v1/health", { cache: "no-store" }).catch(() => undefined);
+  }, []);
 
   async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -36,23 +42,23 @@ export default function LoginPage() {
 
   return (
     <main className="flex min-h-dvh items-center justify-center bg-tal-canvas px-5 py-16 text-tal-ink">
-      <Link href="/" className="absolute left-6 top-6 flex items-center gap-2 text-xl font-black"><span className="grid size-8 place-items-center rounded-[9px] bg-tal-yellow text-base">T</span>Tapsey</Link>
-      <section className="w-full max-w-md rounded-[18px] border border-tal-border bg-tal-surface p-7 shadow-lg shadow-black/5 sm:p-10">
-        <h1 className="text-4xl font-black tracking-tight">Welcome back.</h1>
-        <p className="mt-3 text-sm leading-6 text-tal-secondary">Sign in to see your chats and continue the conversation.</p>
+      <Link href="/" className="absolute left-6 top-6 flex items-center gap-2 text-lg font-semibold"><span className="grid size-8 place-items-center rounded-[9px] bg-tal-yellow text-base text-tal-on-accent">T</span>Tapsey</Link>
+      <section className="w-full max-w-md rounded-[12px] border border-tal-border bg-tal-surface p-7 sm:p-8">
+        <h1 className="text-2xl font-semibold tracking-tight">Sign in</h1>
+        <p className="mt-2 text-sm leading-6 text-tal-secondary">Sign in to see your chats and continue the conversation.</p>
         <a href="/api/auth/google/start" className="mt-8 flex min-h-11 w-full items-center justify-center rounded-[10px] border border-tal-border px-4 text-sm font-bold hover:bg-tal-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tal-ink">Continue with Google</a>
         <div className="my-6 flex items-center gap-3 text-xs text-tal-muted"><span className="h-px flex-1 bg-tal-border" />or use email<span className="h-px flex-1 bg-tal-border" /></div>
         <form onSubmit={signIn} className="space-y-4">
           <div>
             <label htmlFor="email" className="mb-1.5 block text-sm font-bold">Email address</label>
-            <input id="email" name="email" type="email" autoComplete="email" required className="min-h-11 w-full rounded-[10px] border border-tal-border bg-tal-surface px-3 text-sm outline-none focus:border-tal-ink focus:ring-2 focus:ring-tal-yellow" />
+            <input id="email" name="email" type="email" autoComplete="email" required className="min-h-11 w-full rounded-[10px] border border-tal-border bg-tal-surface px-3 text-sm outline-none focus:border-tal-ink focus:ring-2 focus:ring-tal-ink" />
           </div>
           <div>
             <label htmlFor="password" className="mb-1.5 block text-sm font-bold">Password</label>
-            <input id="password" name="password" type="password" autoComplete="current-password" required className="min-h-11 w-full rounded-[10px] border border-tal-border bg-tal-surface px-3 text-sm outline-none focus:border-tal-ink focus:ring-2 focus:ring-tal-yellow" />
+            <input id="password" name="password" type="password" autoComplete="current-password" required className="min-h-11 w-full rounded-[10px] border border-tal-border bg-tal-surface px-3 text-sm outline-none focus:border-tal-ink focus:ring-2 focus:ring-tal-ink" />
           </div>
           {error && <p role="alert" className="rounded-[10px] bg-tal-red-soft px-3 py-2 text-sm text-tal-red">{error}</p>}
-          <button type="submit" disabled={busy} className="min-h-11 w-full rounded-[10px] bg-tal-yellow px-4 text-sm font-black text-tal-ink hover:bg-tal-yellow-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tal-ink disabled:opacity-50">{busy ? "Signing in…" : "Sign in"}</button>
+          <button type="submit" disabled={busy} className="min-h-11 w-full rounded-[10px] bg-tal-yellow px-4 text-sm font-semibold text-tal-on-accent hover:bg-tal-yellow-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tal-ink disabled:opacity-50">{busy ? "Signing in…" : "Sign in"}</button>
         </form>
       </section>
     </main>

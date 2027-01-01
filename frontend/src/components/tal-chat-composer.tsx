@@ -1,10 +1,9 @@
 "use client";
 
 import { useCallback, useId, useRef, useState } from "react";
-import { ChatComposer, ChatComposerDrawer, ChatSendButton } from "@astryxdesign/core/Chat";
+import { ChatComposer, ChatSendButton } from "@astryxdesign/core/Chat";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
-import { Text } from "@astryxdesign/core/Text";
 import { PaperClipIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import styles from "./chat-workspace.module.css";
 
@@ -30,6 +29,7 @@ export function TalChatComposer({
   const [value, setValue] = useState("");
   const [resumeFile, setResumeFile] = useState<File | null>(null);
   const fileInputId = useId();
+  const hintId = useId();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const clearResume = useCallback(() => {
@@ -96,13 +96,6 @@ export function TalChatComposer({
     </span>
   ) : null;
 
-  const drawer =
-    resumeLabel ? (
-      <ChatComposerDrawer count={1} label="Résumé" collapsedSummary={resumeChip}>
-        {resumeChip}
-      </ChatComposerDrawer>
-    ) : undefined;
-
   return (
     <div className={styles.composerDock}>
       {error ? (
@@ -123,21 +116,21 @@ export function TalChatComposer({
             onPickResume(file);
           }}
         />
+        <p id={hintId} className={styles.srOnly}>
+          Enter to send. Shift+Enter for a new line. Attach a PDF or DOCX résumé up to 5 MB.
+        </p>
+        {resumeChip ? <div className={styles.resumeChipRow}>{resumeChip}</div> : null}
         <ChatComposer
           id={id}
           className={styles.astryxComposer}
           elevation="none"
+          density="compact"
           isDisabled={disabled}
           value={value}
           onChange={setValue}
           onSubmit={performSend}
-          placeholder="Ask Tapsey about a role, your résumé, or your next move…"
-          drawer={drawer}
-          headerContext={
-            <Text type="supporting" color="secondary">
-              Enter to send · Shift+Enter for a new line
-            </Text>
-          }
+          placeholder="Ask Tapsey…"
+          aria-describedby={hintId}
           footerActions={
             <Button
               label="Attach PDF or DOCX résumé"
@@ -151,7 +144,7 @@ export function TalChatComposer({
           }
           sendButton={
             connecting && disabled ? (
-              <Button label="Connecting…" variant="secondary" size="md" isDisabled />
+              <ChatSendButton isDisabled onSend={() => undefined} />
             ) : (
               <ChatSendButton isDisabled={!canSend} onSend={() => performSend(value)} />
             )

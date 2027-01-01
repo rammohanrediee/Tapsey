@@ -1,17 +1,17 @@
 ---
-name: Tapsey Proof Workbench
-description: A restrained, proof-led career workspace where every recommendation stays traceable to an exact source.
+name: Tapsey Chat Workspace
+description: A quiet monochrome career chat workspace with near-black actions and simple light or dark surfaces.
 colors:
-  proof-yellow: "#ffd400"
-  proof-yellow-hover: "#e9c200"
-  workspace-ink: "#141413"
-  ink-secondary: "#4f4f4a"
-  ink-muted: "#6e6e68"
-  canvas: "#f5f5f2"
+  action: "#111111"
+  action-hover: "#2b2b2b"
+  workspace-ink: "#111111"
+  ink-secondary: "#525252"
+  ink-muted: "#737373"
+  canvas: "#f7f7f7"
   surface: "#ffffff"
-  surface-subtle: "#ecece8"
-  border: "#d8d8d2"
-  border-strong: "#a9a9a2"
+  surface-subtle: "#f2f2f2"
+  border: "#e6e6e6"
+  border-strong: "#cfcfcf"
   success: "#247b46"
   success-soft: "#e2f1e7"
   warning: "#785900"
@@ -19,38 +19,26 @@ colors:
   danger: "#a92f2f"
   danger-soft: "#f7e2e2"
 typography:
-  display:
-    fontFamily: "Geist, system-ui, sans-serif"
-    fontSize: "3.75rem"
-    fontWeight: 900
-    lineHeight: 1.02
-    letterSpacing: "-0.035em"
-  headline:
-    fontFamily: "Geist, system-ui, sans-serif"
-    fontSize: "3rem"
-    fontWeight: 900
-    lineHeight: 1.05
-    letterSpacing: "-0.03em"
   title:
-    fontFamily: "Geist, system-ui, sans-serif"
-    fontSize: "1.5rem"
-    fontWeight: 800
-    lineHeight: 1.2
+    fontFamily: "Arial, Helvetica, sans-serif"
+    fontSize: "1.25rem"
+    fontWeight: 650
+    lineHeight: 1.3
     letterSpacing: "-0.02em"
   body:
-    fontFamily: "Geist, system-ui, sans-serif"
+    fontFamily: "Arial, Helvetica, sans-serif"
     fontSize: "1rem"
     fontWeight: 400
-    lineHeight: 1.75
+    lineHeight: 1.6
     letterSpacing: "0"
   label:
-    fontFamily: "Geist, system-ui, sans-serif"
+    fontFamily: "Arial, Helvetica, sans-serif"
     fontSize: "0.875rem"
-    fontWeight: 700
+    fontWeight: 600
     lineHeight: 1.4
     letterSpacing: "0"
   meta:
-    fontFamily: "Geist, system-ui, sans-serif"
+    fontFamily: "Arial, Helvetica, sans-serif"
     fontSize: "0.75rem"
     fontWeight: 600
     lineHeight: 1.4
@@ -73,8 +61,8 @@ spacing:
   page: "64px"
 components:
   button-primary:
-    backgroundColor: "{colors.proof-yellow}"
-    textColor: "{colors.workspace-ink}"
+    backgroundColor: "{colors.action}"
+    textColor: "{colors.surface}"
     rounded: "{rounded.control}"
     padding: "12px 20px"
     height: "44px"
@@ -104,100 +92,127 @@ components:
     height: "44px"
 ---
 
+## Palette and system
+
+Tapsey uses a quiet monochrome system: near-white canvas, white surfaces, near-black ink, and gray borders. Primary actions are black with white text in light mode, and inverted in dark mode. `frontend/tokens.css` is the implementation source for these colors. Chat, jobs, résumé, evaluations, applications, memory, and sign-in share this system. The `--tal-yellow` token name remains as the action color.
+
+## App system
+
+- **Genre:** quiet and direct.
+- **Macrostructure:** one app shell. A left sidebar holds New chat, Jobs, Applications, Résumé, Memory, chat history, and the account menu. The main column holds the current task. Chat uses a centered thread and a bottom composer.
+- **Typography:** Arial for titles and body; system mono only for technical identifiers. Headings stay upright and modest.
+- **Spacing:** named 4-point scale in `frontend/tokens.css`.
+- **Motion:** short transform and opacity transitions; reduced motion removes spatial movement.
+- **Primary action:** one black action with white text in light mode; inverted in dark mode.
+- **Secondary action:** a light surface with a rule-color border.
+- **Shared:** wordmark, palette, typography, focus treatment, and button voice.
+- **Variation:** list and form pages keep their own density; they do not invent a second navigation.
+
+## Exports
+
+`frontend/tokens.css` is the complete CSS export. Other consumers can use these anchors:
+
+```css
+@theme {
+  --color-sunshine: #111111;
+  --color-near-black: #111111;
+  --color-soft-yellow: #f2f2f2;
+  --color-warm-cream: #ffffff;
+}
+```
+
+```json
+{
+  "color": {
+    "action": { "$type": "color", "$value": "#111111" },
+    "nearBlack": { "$type": "color", "$value": "#111111" },
+    "canvas": { "$type": "color", "$value": "#f7f7f7" },
+    "surface": { "$type": "color", "$value": "#ffffff" }
+  }
+}
+```
+
+For shadcn/ui, map `--primary` to `#111111`, `--primary-foreground` to `#ffffff`, `--background` to `#f7f7f7`, and `--foreground` to `#111111`. Dark surfaces use `#0d0d0d` with `#f5f5f5` foreground, and primary actions invert to `#f5f5f5` with `#111111` text.
+
 ## Overview
 
-Tapsey's creative north star is **The Proof Workbench**: a calm, editorial workspace where a job seeker can attach a résumé, watch Tapsey verify it, and inspect the exact evidence behind every claim. The interface should feel decisive and useful, not magical. Proof is the product; AI remains a quiet implementation detail.
+Tapsey is a career chat workspace. A job seeker opens a conversation, attaches a résumé when they want grounded answers, and uses the same sidebar to reach jobs, applications, résumé review, and memory. The interface should feel familiar and easy to navigate. Proof stays visible in the work itself; decoration stays out of the way.
 
-The visual system combines oversized, confident type with a dense but orderly desktop workbench. Warm gray canvas, white working surfaces, near-black focus areas, and one unmistakable yellow create a recognizable Tapsey rhythm without copying another AI product's branding or interface. The canonical visual flow is also preserved in the Tapsey Penpot file: https://design.penpot.app/#/workspace?team-id=63bdc57a-636a-81ba-8008-841b52b079bc&file-id=63bdc57a-636a-81ba-8008-841baf3ecfd1&page-id=1c3e303a-d254-8049-8008-841ecb7d6f9e
+The layout follows a simple chat-app pattern: history on the left, the current task in the center, and the composer at the bottom of chat. Tapsey keeps its own name, monochrome action color, and evidence language. It does not copy another product's branding or proprietary assets.
 
 Key characteristics:
 
-- Proof-first: exact source text, provenance, conflicts, and uncertainty are visible before conclusions.
-- Editorial hierarchy: large black headlines, short supporting copy, and compact evidence metadata.
-- Restrained color: yellow marks the next action or current state; semantic colors communicate verification status.
-- Flat workbench: borders, dividers, and tonal surfaces create structure without decorative depth.
-- Progressive disclosure: Analyzing summaries stay compact and expandable; they never expose private chain-of-thought.
-- Responsive by structure: desktop uses a 256px sidebar and broad evidence tables; mobile collapses navigation and stacks evidence fields without shrinking touch targets.
-- Honest motion: only progress, state changes, and direct manipulation animate. Standard transitions use 180ms with cubic-bezier(0.16, 1, 0.3, 1); the working ring uses 900ms linear rotation; reduced-motion preferences receive near-instant state changes.
+- One map: every signed-in screen uses the same sidebar and mobile drawer.
+- Chat first: New chat, history, and the composer are always available.
+- Quiet pages: each list or form has one short title, then the real content.
+- Proof-first where evidence appears: exact source text, provenance, conflicts, and uncertainty stay visible.
+- Restrained color: black or inverted white marks the next action; semantic colors communicate verification status.
+- Flat surfaces: borders, dividers, and tonal fills create structure without decorative depth.
+- Progressive disclosure: advanced job filters and analysis details stay collapsed until needed.
+- Responsive by structure: desktop uses a ~260px sidebar; mobile uses a drawer without shrinking touch targets.
+- Honest motion: only progress, state changes, and direct manipulation animate. Standard transitions use 180ms with cubic-bezier(0.16, 1, 0.3, 1); reduced-motion preferences receive near-instant state changes.
 
 ## Colors
 
-**Proof First Rule.** Proof Yellow (#ffd400) is Tapsey's signature and the only default accent. Use it for the single primary action, the active work state, and small proof markers. Its hover state is Proof Yellow Hover (#e9c200). Never use yellow as decorative wallpaper, long-form text, or on multiple competing actions.
+**Accent Rule.** The only default accent is the monochrome action color: `#111111` in light mode and `#f5f5f5` in dark mode. Use it for the single primary action, New chat, the brand tile, sign-in, and send. Hover uses `#2b2b2b` in light mode and `#e5e5e5` in dark mode. Text on the action uses `--tal-on-accent`. Do not introduce yellow, cream, or warm poster colors.
 
-**Workbench Rule.** Workspace Ink (#141413) is used for the sidebar, focused analysis surfaces, primary text, and dark actions. Canvas (#f5f5f2), Surface (#ffffff), and Surface Subtle (#ecece8) form the neutral working environment. Ink Secondary (#4f4f4a) and Ink Muted (#6e6e68) support secondary copy and metadata. Border (#d8d8d2) and Border Strong (#a9a9a2) separate content without shadow.
+**Surface Rule.** Light mode uses a near-white canvas (#f7f7f7), white surfaces, and near-black text. Dark mode uses near black (#0d0d0d) with light text. The sidebar is a quiet adjacent surface, not a poster. Borders separate content without shadow.
 
 **Semantic Evidence Rule.** Success (#247b46) with Success Soft (#e2f1e7) means verified. Warning (#785900) with Warning Soft (#fff3c2) means adjacent, incomplete, or needs review. Danger (#a92f2f) with Danger Soft (#f7e2e2) means conflict or unsupported. Always pair color with a label or icon; color alone cannot carry evidence meaning.
 
-Aim for WCAG AA contrast for all normal text. On yellow, use Workspace Ink. On Workspace Ink, use Surface for body text and yellow only for focused accents.
+Aim for WCAG AA contrast for all normal text. On the action color, use `--tal-on-accent`.
 
 ## Typography
 
-**One Family Rule.** Geist is the UI family. System sans-serif is the fallback. Geist Mono is reserved for technical identifiers, structured payloads, or developer-facing diagnostics; it is not a second decorative voice.
+**One Family Rule.** Arial with Helvetica and system sans-serif fallbacks is the UI family. System mono is reserved for technical identifiers, structured payloads, or developer-facing diagnostics.
 
-**Evidence Hierarchy Rule.** Display type is 3.75rem, weight 900, line-height 1.02, and -0.035em tracking on large screens. Headline type is 3rem, weight 900, line-height 1.05, and -0.03em tracking. Use these for one short statement per view, such as “Your résumé is ready to prove things.” Mobile may step down to 2.25rem for display and 1.875rem for headline while preserving the same visual hierarchy.
-
-Titles use 1.5rem/800; body text uses 1rem/400 with a generous 1.75 line-height; labels use 0.875rem/700; metadata uses 0.75rem/600 with slight positive tracking. Keep body measure between roughly 52 and 72 characters. Sentence case is the default. Avoid all-caps UI labels except tiny technical status markers where scanning materially improves.
+**Quiet Hierarchy Rule.** Page titles are about 1.25rem to 1.5rem, weight 650. Body text is 1rem/400 with a 1.6 line-height. Labels are 0.875rem/600. Metadata is 0.75rem/600. Keep chat measure near 720px. Sentence case is the default. Avoid all-caps UI labels except tiny technical status markers where scanning materially improves.
 
 ## Elevation
 
 Tapsey is flat by default. Create hierarchy in this order: canvas change, surface change, border, divider, then spacing. Do not use gradients, glass effects, glowing edges, or floating card shadows in the core product.
 
-The sidebar and Analyzing panel use Workspace Ink as intentional focus surfaces. White containers sit on the warm canvas with 1px Border; important containers use Border Strong when selected or editable. Dividers are preferred inside evidence lists so repeated proof rows read as one coherent record rather than a pile of cards.
-
-Focus is visible and consistent: use a 2px Workspace Ink outline with a 3px offset on light surfaces, and a 2px Proof Yellow outline with a 3px offset on dark surfaces. Modal overlays, if introduced, may use a restrained neutral backdrop; the modal itself remains flat with a strong border.
+Focus is visible and consistent: use a 2px Workspace Ink outline with a 3px offset on light surfaces, and a 2px light outline with a 3px offset on dark surfaces.
 
 ## Components
 
-**Brand mark.** A compact near-black tile with a yellow `T` and a 9px radius. It is a product anchor, not an illustration. Pair it with the Tapsey wordmark in navigation.
+**Brand mark.** A compact tile with a `T` on the action color and a 9px radius, paired with the Tapsey wordmark in the sidebar.
 
-**Primary action.** Proof Yellow background, Workspace Ink text, 10px radius, minimum 44px height, and bold 0.875rem label. One primary action per region. Hover uses Proof Yellow Hover; pressed may translate by 1px only when reduced motion is not requested; disabled uses Surface Subtle and Ink Muted.
+**Primary action.** Action-color background, `--tal-on-accent` text, 10px radius, minimum 44px height. One primary action per region.
 
-**Dark action.** Workspace Ink background, Surface text, 10px radius, and minimum 44px height. Use for committing an inline correction or another action occurring inside a light evidence surface. Do not place it beside a yellow action with equal prominence unless the user is at a true fork.
+**Secondary action.** Surface background, Workspace Ink text, 1px Border, 10px radius, and minimum 44px height.
 
-**Secondary action.** Surface background, Workspace Ink text, 1px Border, 10px radius, and minimum 44px height. Hover shifts to Surface Subtle and Border Strong. Text-only controls are reserved for low-risk, reversible actions.
+**Navigation.** The desktop sidebar is about 260px wide and collapsible. Primary destinations are Jobs, Applications, Résumé, and Memory. Evaluate job is reached from Jobs or Résumé. Active rows use `aria-current="page"`. Below 768px, the sidebar becomes a drawer.
 
-**Navigation item.** The desktop sidebar is 256px wide and uses Workspace Ink. Active rows use a subtle white overlay and Proof Yellow text; inactive rows use softened white text. Every row is at least 48px high. Below 1024px, replace the sidebar with a compact header or drawer rather than compressing it.
+**Chat.** Empty chat shows a short greeting, three starter prompts, and the composer. Messages sit in a readable column. The composer stays at the bottom.
 
-**Upload composer.** A 16px-radius Workspace Ink panel with plain-language guidance, a yellow attach control, and one clear submission action. Accepted file types and limits are visible before upload. Upload status, retry, and removal are explicit. The first screen does not show analysis or evidence until the user attaches a résumé.
+**Composer.** A quiet bottom-pinned bar in a readable ~720px column. Use a 1px border, compact padding, and a refined radius. Empty state stays one row: attach, message field, and send sit inside the bar. Attach and send are 44px controls; send is the one strong action when a message can be sent, and stays quiet when disabled. Attach a PDF or DOCX résumé, type a message, send with Enter, and use Shift+Enter for a new line. Accepted file types and limits stay available through the attach control.
 
-**Analyzing panel.** A collapsible Workspace Ink panel with a compact vertical status line. The collapsed label says “Analyzing” while work is active and changes to a factual completion summary when finished. Expanded content may show actions such as reading résumé sections, mapping requirements, checking proof sources, and flagging uncertainty. It must show truthful progress summaries and useful artifacts, never private chain-of-thought or invented internal reasoning.
+**Status chip.** Fully rounded, 28px high, and paired with text. Keep chips short.
 
-**Status chip.** Fully rounded, 28px high, and paired with text. Neutral chips use Surface Subtle; verified, needs-review, and conflict states use their semantic soft backgrounds and dark semantic text. Keep chips short and do not turn every metadata value into a pill.
+**Evidence list.** Divider-separated rows with the claim, status, and exact source quote. Corrections appear inline.
 
-**Evidence list.** A single bordered container with divider-separated rows. Each row contains a numbered proof, the claim it supports, and an exact source quote or location. On desktop, use a stable multi-column grid; on mobile, stack claim, status, and source in reading order. “Review proofs” opens correction controls without losing the source context.
-
-**Correction editor.** Appears inline beneath its evidence row. It has a persistent label, a strong-border field with a 12px radius, a dark save action, and a secondary cancel action. Validation errors sit beside the field and explain how to recover.
-
-**Job match row.** Future typed tool output, not fabricated demo content. It must include a real job title, company, clickable canonical job URL, and a short “Why it suits you” explanation tied to verified proof. Adjacent and missing evidence remain visible. Never show a match score without an understandable basis.
-
-**Loading, empty, and error states.** Skeletons mirror the final structure and use a restrained 1.4s shimmer. Empty states explain the next action. Errors name what failed, preserve user input, and offer retry. Never use a perpetual spinner to hide a failed request.
-
-Template status:
-
-- Implemented north-star templates: résumé attach/start, Analyzing, evidence review, and inline correction.
-- Approved future templates: job results with canonical URLs and “Why it suits you,” job-to-proof comparison, saved/application views, and generated résumé preview/download.
-- Future templates remain design references until matching backend capabilities exist. The UI must not imply live search, generation, or download before those APIs are available.
+**Loading, empty, and error states.** Empty states explain the next action. Errors name what failed, preserve user input, and offer retry.
 
 ## Do's and Don'ts
 
 Do:
 
-- Lead with what the user's résumé can prove, not an opaque intelligence score.
-- Show exact source text, source location, verification state, conflicts, and unknowns.
-- Keep Analyzing collapsed by default after completion and let users inspect it on demand.
-- Use one yellow primary action per region and preserve at least 44px touch targets.
+- Keep the same sidebar on every signed-in screen.
+- Lead with the current task, not a slogan.
+- Show exact source text, source location, verification state, conflicts, and unknowns when evidence is on screen.
+- Use one monochrome primary action per region and preserve at least 44px touch targets.
 - Keep labels outside fields, keyboard focus visible, and interactions usable without color alone.
 - Preserve user input across retries and make corrections reversible.
-- Use responsive structural changes at 640px, 768px, and 1024px rather than proportionally shrinking the desktop UI.
-- Keep recommendations calm, direct, specific, and honest about uncertainty.
+- Use responsive structural changes at 768px rather than shrinking the desktop UI.
 
 Don't:
 
-- Present Tapsey as a generic chatbot, an LLM wrapper, or a résumé “intelligence” dashboard.
-- Copy ChatGPT, Claude, ChaTin, Elysium, or any other product's branding, proprietary assets, or distinctive interface.
-- Reveal or simulate private chain-of-thought; show concise progress summaries and evidence artifacts instead.
+- Give each route its own navigation or poster header.
+- Copy another product's branding, proprietary assets, or distinctive marks.
+- Reveal or simulate private chain-of-thought.
 - Fabricate job URLs, match scores, metrics, testimonials, résumé changes, or download capability.
 - Hide unsupported claims behind confidence badges or decorative analytics.
 - Use gradients, glassmorphism, glow, excessive shadows, oversized rounding, or a card around every sentence.
-- Use yellow decoratively or allow multiple yellow calls to action to compete.
+- Allow multiple primary calls to action to compete.
 - Remove provenance when condensing content for mobile.
