@@ -10,7 +10,17 @@ from tal.features.jobs import service
 from tal.features.jobs.entities import JobBoard, JobPosting
 from tal.features.jobs.schemas import JobFitRead, JobRead, JobSearchFilters
 from tal.features.matching.fit import compute_fit, validate_posting
-from tal.features.matching.skills import load_user_skill_labels, resolve_resume_id
+from tal.features.matching.jev import (
+    fit_from_jev_scores,
+    jev_configured,
+    job_requirement_names,
+    score_requirements,
+)
+from tal.features.matching.skills import (
+    load_reviewed_evidence_quotes,
+    load_user_skill_labels,
+    resolve_resume_id,
+)
 
 CATALOG_STALE_HOURS = 24
 CHAT_SEARCH_LIMIT = 25
@@ -115,8 +125,12 @@ async def chat_search_jobs(
         else await resolve_resume_id(session, user_id)
     )
     skills: tuple[str, ...] = ()
+    evidence_quotes: tuple[str, ...] = ()
     if filters.use_resume_skills and resume_id is not None:
         skills = await load_user_skill_labels(session, user_id, resume_id=resume_id)
+        evidence_quotes = await load_reviewed_evidence_quotes(
+            session, user_id, resume_id=resume_id
+        )
 
     rows = await service.list_jobs(
         session,
@@ -135,6 +149,7 @@ async def chat_search_jobs(
 
     now = datetime.now(UTC)
     ranked: list[tuple[float, datetime, JobFitRead]] = []
+    will_rescore_with_jev = jev_configured() and bool(evidence_quotes)
 
     for posting, board in rows:
         validation_status = validate_posting(posting, now=now)
@@ -146,8 +161,10 @@ async def chat_search_jobs(
             description=posting.description,
             validation_status=validation_status,
         )
-        if filters.min_fit_score is not None and (
-            fit.fit_score is None or fit.fit_score < filters.min_fit_score
+        if (
+            not will_rescore_with_jev
+            and filters.min_fit_score is not None
+            and (fit.fit_score is None or fit.fit_score < filters.min_fit_score)
         ):
             continue
         fit_score = fit.fit_score if fit.fit_score is not None else -1.0
@@ -168,6 +185,46 @@ async def chat_search_jobs(
         )
 
     ranked.sort(key=lambda item: (-item[0], -item[1].timestamp(), str(item[2].id)))
+    if jev_configured() and evidence_quotes:
+        rescored: list[tuple[float, datetime, JobFitRead]] = []
+        for fit_score, last_seen_at, job in ranked[:CHAT_SEARCH_LIMIT]:
+            requirements = job_requirement_names(job.title, job.description)
+            jev_scores = await score_requirements(
+                title=job.title,
+                description=job.description or "",
+                evidence_quotes=evidence_quotes,
+                requirements=requirements,
+            )
+            if jev_scores:
+                fit = fit_from_jev_scores(
+                    jev_scores,
+                    validation_status=job.validation_status,
+                    fallback_missing=tuple(job.jd_skills_missing_from_resume),
+                )
+                job = JobFitRead(
+                    **job.model_dump(
+                        exclude={
+                            "fit_score",
+                            "matched_skills",
+                            "jd_skills_missing_from_resume",
+                            "validation_status",
+                            "matching_policy_version",
+                        }
+                    ),
+                    fit_score=fit.fit_score,
+                    matched_skills=list(fit.matched_skills),
+                    jd_skills_missing_from_resume=list(fit.jd_skills_missing_from_resume),
+                    validation_status=fit.validation_status,
+                    matching_policy_version=fit.matching_policy_version,
+                )
+                fit_score = fit.fit_score if fit.fit_score is not None else -1.0
+            if filters.min_fit_score is not None and (
+                job.fit_score is None or job.fit_score < filters.min_fit_score
+            ):
+                continue
+            rescored.append((fit_score, last_seen_at, job))
+        ranked = rescored
+        ranked.sort(key=lambda item: (-item[0], -item[1].timestamp(), str(item[2].id)))
     jobs = tuple(item[2] for item in ranked[:CHAT_SEARCH_LIMIT])
 
     if owned_conversation is not None:

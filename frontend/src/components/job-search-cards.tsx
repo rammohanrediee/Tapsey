@@ -13,7 +13,12 @@ export type JobFitCard = {
   job_url: string;
   apply_url: string;
   validation_status: "ok" | "thin_description";
+  matching_policy_version?: string;
 };
+
+function scoreSource(policy: string | undefined): string {
+  return policy === "fit-v2-jev" ? "Jev rating" : "Skill match";
+}
 
 function formatFit(score: number | null): string {
   if (score === null) return "—";
@@ -29,7 +34,7 @@ export default function JobSearchCards({ jobs }: { jobs: JobFitCard[] }) {
         {jobs.map((job) => (
           <li
             key={job.id}
-            className="rounded-[12px] border border-tal-border bg-tal-surface p-3 shadow-sm"
+            className="rounded-[12px] border border-tal-border bg-tal-surface p-3"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -40,15 +45,20 @@ export default function JobSearchCards({ jobs }: { jobs: JobFitCard[] }) {
                   {job.work_mode ? ` · ${job.work_mode}` : ""}
                 </p>
               </div>
-              <span
-                className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-black ${
-                  job.validation_status === "thin_description"
-                    ? "bg-tal-warning-soft text-tal-warning"
-                    : "bg-tal-yellow text-tal-ink"
-                }`}
-              >
-                {formatFit(job.fit_score)}
-              </span>
+              <div className="shrink-0 text-right">
+                <span
+                  className={`inline-block rounded-full px-2 py-0.5 text-xs font-semibold ${
+                    job.validation_status === "thin_description"
+                      ? "bg-tal-warning-soft text-tal-warning"
+                      : "bg-tal-subtle text-tal-ink"
+                  }`}
+                >
+                  {formatFit(job.fit_score)}
+                </span>
+                <p className="mt-1 text-[11px] font-semibold text-tal-muted">
+                  {scoreSource(job.matching_policy_version)}
+                </p>
+              </div>
             </div>
             {job.matched_skills.length > 0 && (
               <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Matched skills">

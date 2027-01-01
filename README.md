@@ -27,7 +27,7 @@ flowchart LR
     Web -->|/backend/api/v1| Edge[Cloudflare Worker]
     Browser -->|/agents WebSocket| Edge
     Edge --> Chat[Chat Durable Object]
-    Chat --> AI[Workers AI]
+    Chat --> AI[OpenAI gpt-5.6-luna]
     Chat -->|scoped internal API calls| API[FastAPI]
     Edge --> Container[API container]
     Container --> API
@@ -119,7 +119,7 @@ The API defaults to `http://127.0.0.1:8000`; Next.js defaults to `http://localho
 
 ### 4. Enable chat and queued work when needed
 
-For local chat, install the root Node dependencies and run the local Worker in another terminal. Put the required Worker secrets listed in `wrangler.local.jsonc` in a local `.dev.vars` file. Start Next.js with `TAL_CHAT_URL=http://127.0.0.1:8787 npm run dev` from `frontend/` so browser chat connects to that Worker:
+For local chat, install the root Node dependencies and run the local Worker in another terminal. Put the required Worker secrets listed in `wrangler.local.jsonc` in a local `.dev.vars` file. Add `OPENAI_API_KEY` there so chat uses `gpt-5.6-luna`; without that key the Worker keeps the previous Workers AI fallback. Start Next.js with `TAL_CHAT_URL=http://127.0.0.1:8787 npm run dev` from `frontend/` so browser chat connects to that Worker:
 
 ```bash
 npm ci
@@ -133,7 +133,7 @@ source .venv/bin/activate
 celery -A tal.worker.celery_app:celery_app worker --loglevel=info
 ```
 
-Résumé parsing and source-block storage work without an AI evidence provider. Configure `EVIDENCE_PROVIDER` and its credentials only for structured evidence extraction. See [`.env.example`](.env.example) for the available providers and required settings.
+Résumé parsing and source-block storage work without an AI evidence provider. Configure `EVIDENCE_PROVIDER=openai` and `OPENAI_API_KEY` for `gpt-5.6-luna` evidence extraction. Set `TYPESAFE_API_KEY` to score recognized job requirements with TypeSafe Jev; without that key, fit and evaluation reports keep the deterministic skill matcher. See [`.env.example`](.env.example) for the available providers and required settings.
 
 ## Configuration and deployment
 

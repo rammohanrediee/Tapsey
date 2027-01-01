@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy import select
@@ -14,12 +14,46 @@ from tal.features.evaluations.entities import JobEvaluation
 from tal.features.evaluations.pdf import render_cv_pdf
 from tal.features.evaluations.schemas import EvaluationCreate
 from tal.features.evaluations.source import _fetch
+from tal.features.matching.jev import job_requirement_names, score_requirements
 from tal.features.resumes.entities import Resume, ResumeEvidence
 from tal.features.resumes.models import ResumeStatus
 from tal.features.resumes.storage import StorageBackend
 from tal.features.resumes.tal_cv import TalCV, save_tal_cv
 
 logger = logging.getLogger(__name__)
+EVALUATION_PROCESSING_STALE = timedelta(minutes=5)
+
+
+def _aware(value: datetime) -> datetime:
+    return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+
+
+def evaluation_processing_is_stale(evaluation: JobEvaluation) -> bool:
+    return datetime.now(UTC) - _aware(evaluation.updated_at) > EVALUATION_PROCESSING_STALE
+
+
+async def invalidate_ready_evaluations(
+    session: AsyncSession, user_id: UUID, resume_id: UUID
+) -> None:
+    evaluations = list(
+        (
+            await session.scalars(
+                select(JobEvaluation).where(
+                    JobEvaluation.user_id == user_id,
+                    JobEvaluation.resume_id == resume_id,
+                    JobEvaluation.status == "ready",
+                )
+            )
+        ).all()
+    )
+    for evaluation in evaluations:
+        evaluation.status = "awaiting_review"
+        evaluation.report = None
+        evaluation.score = None
+        evaluation.cv_draft = None
+        evaluation.error_message = None
+    if evaluations:
+        await session.flush()
 
 
 def _matches_request(evaluation: JobEvaluation, payload: EvaluationCreate) -> bool:
@@ -104,7 +138,9 @@ async def process_evaluation(session: AsyncSession, evaluation_id: UUID) -> None
     evaluation = await session.scalar(
         select(JobEvaluation).where(JobEvaluation.id == evaluation_id).with_for_update()
     )
-    if evaluation is None or evaluation.status in {"ready", "approved", "processing"}:
+    if evaluation is None or evaluation.status in {"ready", "approved"}:
+        return
+    if evaluation.status == "processing" and not evaluation_processing_is_stale(evaluation):
         return
     evidence = list(
         (
@@ -137,11 +173,25 @@ async def process_evaluation(session: AsyncSession, evaluation_id: UUID) -> None
             source = "pasted"
         if len(description.strip()) < 80:
             raise ValueError("Job description is too short; paste the full description")
+        reviewed_quotes = tuple(
+            item.source_text.strip()
+            for item in evidence
+            if item.status.value in {"confirmed", "corrected"} and item.source_text.strip()
+        )
+        jev_scores = await score_requirements(
+            title=evaluation.title,
+            description=description,
+            evidence_quotes=reviewed_quotes,
+            requirements=job_requirement_names(evaluation.title, description),
+        )
         report, score = analyze_job(
             title=evaluation.title,
             description=description,
             source=source,
             evidence=evidence,
+            jev_normalized_scores=(
+                {item.requirement: item.normalized for item in jev_scores} if jev_scores else None
+            ),
         )
         evaluation.source_description = description
         evaluation.report = report

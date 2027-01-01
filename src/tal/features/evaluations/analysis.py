@@ -1,8 +1,12 @@
 """Versioned job reports and on-demand optimization of a saved Tapsey CV."""
 
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
+from tal.features.matching.jev import (
+    JEV_EVALUATION_POLICY_VERSION,
+    MATCHED_NORMALIZED_THRESHOLD,
+)
 from tal.features.resumes.entities import ResumeEvidence
 from tal.features.resumes.tal_cv import TalCV
 from tal.features.skills.taxonomy import SKILLS_V1_ENTRIES
@@ -36,6 +40,7 @@ def analyze_job(
     description: str,
     source: str,
     evidence: Sequence[ResumeEvidence],
+    jev_normalized_scores: Mapping[str, float] | None = None,
 ) -> tuple[dict[str, object], int | None]:
     archetype = "Other"
     for text in (title, description):
@@ -60,22 +65,41 @@ def analyze_job(
             ),
             None,
         )
+        jev_score = None if jev_normalized_scores is None else jev_normalized_scores.get(skill.name)
+        supported = match is not None and (
+            jev_score is None or jev_score >= MATCHED_NORMALIZED_THRESHOLD
+        )
         requirements.append(
             {
                 "requirement": skill.name,
                 "job_quote": _job_quote(description, skill_terms),
-                "state": "direct" if match else "unverified",
-                "evidence_id": str(match.id) if match else None,
-                "source_quote": match.source_text if match else None,
+                "state": "direct" if supported else "unverified",
+                "evidence_id": str(match.id) if supported and match else None,
+                "source_quote": match.source_text if supported and match else None,
             }
         )
-    matched = sum(item["state"] == "direct" for item in requirements)
-    score = round(100 * matched / len(requirements)) if requirements else None
+    if jev_normalized_scores is not None and requirements:
+        scored = [
+            jev_normalized_scores[str(item["requirement"])]
+            for item in requirements
+            if str(item["requirement"]) in jev_normalized_scores
+        ]
+        score = round(100 * (sum(scored) / len(scored))) if scored else None
+        policy_version = JEV_EVALUATION_POLICY_VERSION
+        score_basis = (
+            "Jev ratings of recognized job skills against reviewed résumé evidence, "
+            "combined in application code"
+        )
+    else:
+        matched = sum(item["state"] == "direct" for item in requirements)
+        score = round(100 * matched / len(requirements)) if requirements else None
+        policy_version = POLICY_VERSION
+        score_basis = "Coverage of recognized job skills by reviewed résumé evidence"
     report: dict[str, object] = {
-        "policy_version": POLICY_VERSION,
+        "policy_version": policy_version,
         "archetype": archetype,
         "score": score,
-        "score_basis": "Coverage of recognized job skills by reviewed résumé evidence",
+        "score_basis": score_basis,
         "requirements": requirements,
         "unknowns": [
             "Eligibility and requirements outside the recognized skill taxonomy need review"
