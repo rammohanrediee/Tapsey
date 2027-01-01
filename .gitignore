@@ -29,6 +29,7 @@ CLAUDE.md
 !.agents/skills/verify-job-ingestion/
 !.agents/skills/verify-tapsey/
 !.agents/skills/verify-tapsey-browser/
+!.agents/skills/fastapi/
 .codex/
 .tal-data/
 .neon
